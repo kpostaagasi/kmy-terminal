@@ -2,6 +2,9 @@
 
 ## Yayımlanmamış
 
+### Eklenen
+- Vergi kural motoru (`server/tax/`): GİB Geçici 67. Madde Rehberi (2026) kurallarıyla kazanç üzerinden, FIFO lotlu stopaj tahmini; fonlarda alış tarihine göre oran, TEFAS unvan/kategori/tipine göre vergi sınıfı. Kurallar kaynak ve doğrulama durumuyla `rules-tr.json` içinde. Henüz arayüze bağlı değil; mevcut davranış değişmedi.
+
 ### Değişen
 - Geçişli bağımlılıklarda uyumlu yama güncellemeleri: `@hono/node-server` 2.1.6, `hono` 4.13.16 ve `ip-address` 10.7.6.
 - Portföy regresyon testinde canlı fiyatlar yerine sabit tarihli, tutarlı fiyat ve kur verileri kullanıldı; ağ kaynaklı tekrar denemeleri kaldırıldı.
