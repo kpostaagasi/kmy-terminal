@@ -2,9 +2,11 @@
 //  - Ekonomi haberleri: Bloomberg HT, AA, Dünya, Ekonomim, Foreks, TRT Haber, Investing TR (RSS)
 //  - TCMB gösterge kurları (resmi, işlem günü kuru): tcmb.gov.tr/kurlar
 //  - TLREF (Türk lirası gecelik referans faizi): Borsa İstanbul
+//  - TÜFE (aylık ve yıllık % değişim, 2005'ten beri): TCMB sayfası, kaynak TÜİK
 //  - Mali tablolar (bilanço, gelir tablosu, nakit akışı): İş Yatırım
 import { cacheGet, cachePut } from './db.js';
 import * as universe from './universe.js';
+import { parseTufeTable } from './enflasyon.js';
 
 const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36';
 async function get(url, timeoutMs = 15_000) {
@@ -105,6 +107,26 @@ export async function tcmbRates(dateIso = null) {
     } catch { /* önceki gün */ }
   }
   throw new Error(`${dateIso} için TCMB kuru bulunamadı`);
+}
+
+// ── TÜFE ───────────────────────────────────────────────────
+const TUFE_PAGE = 'https://www.tcmb.gov.tr/wps/wcm/connect/TR/TCMB+TR/Main+Menu/Istatistikler/Enflasyon+Verileri/Tuketici+Fiyatlari';
+let tufeFailAt = 0;
+/** Aylık TÜFE (anahtarsız). Günde birkaç kez yenilenir; TCMB'ye ulaşılamazsa son doğrulanmış tablo kullanılır. */
+export async function tufeHistory() {
+  const hit = cacheGet('tcmb:tufe', 6 * 3600_000);
+  if (hit) return hit;
+  const old = cacheGet('tcmb:tufe', 3650 * 86400_000);
+  if (Date.now() - tufeFailAt < 10 * 60_000) { if (old) return old; throw new Error('TÜFE verisi alınamadı'); }
+  try {
+    const rows = parseTufeTable(await (await get(TUFE_PAGE)).text());
+    cachePut('tcmb:tufe', rows);
+    return rows;
+  } catch (e) {
+    tufeFailAt = Date.now();
+    if (old) return old;
+    throw e;
+  }
 }
 
 // ── TLREF ──────────────────────────────────────────────────

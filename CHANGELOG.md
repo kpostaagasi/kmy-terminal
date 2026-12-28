@@ -20,6 +20,9 @@
 - Denetim panelindeki vergi maddelerinin düğmeleri ilgili sekmeyi açar; kaldırılan stopaj ayarı bildirimi "Anladım, gizle" ile kalıcı olarak kapanır. Sınıfı bilinmeyen varlıkta vergi sınıfı önceden seçili gelmez.
 - Tarihi değiştirilmeden kaydedilen fon alışları "varsayılan" etiketi alır; işlemi düzenleyip kaydetmek tarihi doğrular. Kopyalanan işlemde varsayılan ve valör bilgisi taşınmaz.
 
+### Eklenen (enflasyon)
+- Aylık TÜFE verisi TCMB'nin sayfasından anahtarsız alınır (`feeds.tufeHistory`, `GET /api/tufe`) ve iki tarih arasındaki enflasyon hesaplanır (`server/enflasyon.js`). Açıklanmamış aylar tahmin edilmez. Henüz ekrana bağlı değil.
+
 ### Değişen
 - Geçişli bağımlılıklarda uyumlu yama güncellemeleri: `@hono/node-server` 2.1.6, `hono` 4.13.16 ve `ip-address` 10.7.6.
 - Portföy regresyon testinde canlı fiyatlar yerine sabit tarihli, tutarlı fiyat ve kur verileri kullanıldı; ağ kaynaklı tekrar denemeleri kaldırıldı.

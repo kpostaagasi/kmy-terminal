@@ -288,6 +288,7 @@ route('POST', '/api/research/save', async ({ body }) => { const r = await resear
 // Açık veri: ekonomi haberleri, TCMB kurları, TLREF, mali tablolar
 route('GET', '/api/newsfeed', async ({ q }) => feeds.newsFeed({ symbol: q.get('symbol') || null, q: q.get('q') || null, sources: q.get('sources') ? q.get('sources').split(',') : null, limit: Number(q.get('limit') || 60) }));
 route('GET', '/api/tcmb', async ({ q }) => feeds.tcmbRates(q.get('date') || null));
+route('GET', '/api/tufe', async () => { const rows = await feeds.tufeHistory(); return { last: rows.at(-1), rows: rows.slice(-36), source: 'TCMB / TÜİK' }; });
 route('GET', '/api/tlref', async ({ q }) => ({ stats: await feeds.tlrefStats(q.get('from'), q.get('to')), last: (await feeds.tlrefHistory()).slice(-30) }));
 route('GET', '/api/financials/:symbol', async ({ p, q }) => feeds.financials(p.symbol, Number(q.get('n') || 8)));
 
