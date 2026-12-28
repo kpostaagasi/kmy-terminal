@@ -85,6 +85,8 @@ assert('eldekinden fazla satış uyarı üretir', buildLots([{ date: '2025-02-02
 
 // ── Varsayılan tarih ve eksik veri ─────────────────────────────────────────
 assert('varsayılan alış tarihi işaretlenir', est({ lots: [lot(10, 10, '2026-12-01', 'varsayılan')], qty: 10, price: 20, taxClass: 'other_fund' }).assumedDates === true);
+assert('valör: lot alış tarihi hesaba geçiş günü', buildLots([{ date: '2025-07-07', settle_date: '2025-07-09', type: 'BUY', symbol: 'VF', platform: 'K', quantity: 10, price: 1 }]).lots.get(lotKey('VF', 'K'))[0].acquired === '2025-07-09');
+assert('alış masraflarına vergi (BSMV) alanı da eklenir', near(buildLots([{ date: '2025-01-01', type: 'BUY', symbol: 'B', platform: 'K', quantity: 10, price: 10, fee: 1, tax: 0.5, other_fee: 0.5 }]).lots.get(lotKey('B', 'K'))[0].unitCost, 10.2));
 assert('işlemde date_source korunur', buildLots([{ date: '2026-12-01', type: 'BUY', symbol: 'V', platform: 'K', quantity: 1, price: 1, date_source: 'varsayılan' }]).lots.get(lotKey('V', 'K'))[0].dateSource === 'varsayılan');
 const miss = est({ lots: [lot(5, 10, '2025-08-01')], qty: 10, price: 20, taxClass: 'other_fund' });
 assert('lotu olmayan adet: teyit edilmeli işareti', miss.missingQty === 5 && miss.unverified);

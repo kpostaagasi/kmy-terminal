@@ -137,6 +137,13 @@ const ST = await pf.summary();
 check('Kullanıcı seçimi: MKYO kazancın %10\'u (119,5)', ST.holdings.find((h) => h.symbol === 'TUPRS')?.sellTax, 119.5, 0.01);
 check('Kullanıcı seçimi: diğer fon, alış tarihine göre %15 (45)', ST.holdings.find((h) => h.symbol === 'TTE')?.sellTax, 45, 0.01);
 check('Toplam stopaj = Σ kesinti (kullanıcı seçimiyle)', ST.totals.sellTax, ST.holdings.filter((h) => h.value != null).reduce((a, h) => a + h.sellTax, 0), 0.01);
+// İşlem doğrulama: tarih kaynağı ve valör
+const vt = pf.validateTx({ date: '2026-06-10', type: 'BUY', symbol: 'TTE', asset_type: 'fund', quantity: 1, price: 1, date_source: 'varsayılan', settle_date: '2026-06-12' });
+check('validateTx: varsayılan tarih işareti korunur', vt.date_source === 'varsayılan', true);
+check('validateTx: valör tarihi korunur', vt.settle_date === '2026-06-12', true);
+check('validateTx: bilinmeyen tarih kaynağı yok sayılır', pf.validateTx({ date: '2026-06-10', type: 'BUY', symbol: 'TTE', quantity: 1, price: 1, date_source: 'x' }).date_source === null, true);
+let settleErr = false; try { pf.validateTx({ date: '2026-06-10', type: 'BUY', symbol: 'TTE', quantity: 1, price: 1, settle_date: '2026-06-01' }); } catch { settleErr = true; }
+check('validateTx: valör işlem tarihinden önce olamaz', settleErr, true);
 pf.setSymbolTaxClass('TUPRS', null);
 pf.setSymbolTaxClass('TTE', null);
 check('Toplam satışa çevir = Σ net', t.sellNet, sellable.reduce((a, h) => a + h.sellNet, 0), 0.01);

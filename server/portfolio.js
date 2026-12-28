@@ -159,7 +159,16 @@ export function validateTx(t) {
     if (to_currency === currency) throw new Error('Kaynak ve hedef para birimi aynı olamaz');
     if (!(to_amount > 0)) throw new Error('Hedef tutar pozitif olmalı');
   }
-  return { date: t.date, platform_id, to_platform_id, symbol, asset_type, type, quantity, price, fee, tax, other_fee, currency, fx_rate, to_currency, to_amount, strategy_id, notes: t.notes || null };
+  // Tarih kaynağı: kullanıcı tarihi değiştirmeden kaydettiyse 'varsayılan' (eklendiği gün alındı sayılır);
+  // sonradan düzenlenip kaydedilen işlemde işaret kalkar. Valör: yalnız alışta, işlem tarihinden önce olamaz.
+  const date_source = t.date_source === 'varsayılan' ? 'varsayılan' : null;
+  let settle_date = null;
+  if (t.settle_date && type === 'BUY') {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(t.settle_date)) throw new Error('Valör tarihi YYYY-AA-GG biçiminde olmalı');
+    if (t.settle_date < t.date) throw new Error('Valör tarihi işlem tarihinden önce olamaz');
+    settle_date = t.settle_date;
+  }
+  return { date: t.date, platform_id, to_platform_id, symbol, asset_type, type, quantity, price, fee, tax, other_fee, currency, fx_rate, to_currency, to_amount, strategy_id, notes: t.notes || null, date_source, settle_date };
 }
 
 // Döviz işlemlerinde kur verilmemişse işlem tarihindeki kapanıştan doldur
@@ -179,7 +188,7 @@ export async function fillFx(t) {
   return t;
 }
 
-const INSERT_COLS = ['date', 'platform_id', 'to_platform_id', 'symbol', 'asset_type', 'type', 'quantity', 'price', 'fee', 'tax', 'other_fee', 'currency', 'fx_rate', 'to_currency', 'to_amount', 'strategy_id', 'notes'];
+const INSERT_COLS = ['date', 'platform_id', 'to_platform_id', 'symbol', 'asset_type', 'type', 'quantity', 'price', 'fee', 'tax', 'other_fee', 'currency', 'fx_rate', 'to_currency', 'to_amount', 'strategy_id', 'notes', 'date_source', 'settle_date'];
 
 export async function addTransaction(t) {
   const v = validateTx(await fillFx({ ...t }));
@@ -630,6 +639,9 @@ export async function summary() {
   if (assumedTax.length) addAudit({ code: 'tax_assumed_date', severity: 'bilgi', title: 'Gözden geçirin: alış tarihi varsayıldı', detail: `${assumedTax.join(', ')} — alış tarihi girilmediği için ekleme günü esas alındı; fonlarda stopaj oranı alış tarihine bağlıdır`, action: 'İşlem tarihini düzenle' });
   if (unverifiedTax.length) addAudit({ code: 'tax_unverified', severity: 'bilgi', title: 'Tahmini stopaj teyit edilmeli', detail: `${unverifiedTax.join(', ')} — uygulanan kural birincil kaynakta doğrulanmadı ya da bazı adetlerin alış kaydı yok`, action: 'Aracı kurum dökümüyle karşılaştır' });
   if (isStale(taxRules)) addAudit({ code: 'tax_rules_stale', severity: 'uyari', title: 'Vergi kuralları güncel olmayabilir', detail: `Kural sürümü ${taxRules.version}, son kontrol ${taxRules.checkedAt}`, action: 'kmy terminali güncelle' });
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const pending = txs.filter((x) => x.type === 'BUY' && x.settle_date && x.settle_date > todayIso);
+  if (pending.length) addAudit({ code: 'pending_settlement', severity: 'bilgi', title: 'Valör bekleyen alım', detail: pending.map((x) => `${x.symbol}: ${x.settle_date} tarihinde hesaba geçecek`).join(', '), action: 'İşlem tarihini düzenle' });
   const legacyRate = legacySellTaxRate();
   if (legacyRate != null) addAudit({ code: 'tax_legacy_setting', severity: 'bilgi', title: 'Tek oranlı satış stopajı ayarı kaldırıldı', detail: `Ayarlarda %${(legacyRate * 100).toLocaleString('tr-TR')} girilmişti. Stopaj artık varlık türüne ve alış tarihine göre, kazanç üzerinden tahmin ediliyor (GİB geçici 67 rehberi).`, action: 'Bilgi' });
   audit.sort((a, b) => SEV[a.severity] - SEV[b.severity]);
@@ -651,6 +663,8 @@ export async function summary() {
       netInvestedEstimated: cashShort,
       valueUSD: fx.USD?.now ? total / fx.USD.now : null,
       positionsCount: holdings.length,
+      // Vergi tahmininde kullanılan kural seti (arayüzde kaynak ve sürüm bilgisi)
+      taxRules: { version: taxRules.version, checkedAt: taxRules.checkedAt, source: taxRules.source, stale: isStale(taxRules) },
       // Tüm portföyü bugün satma senaryosu (stopaj sonrası)
       sellNet: holdings.reduce((a, h) => a + (h.sellNet || 0), 0),
       sellTax: holdings.reduce((a, h) => a + (h.sellTax || 0), 0),

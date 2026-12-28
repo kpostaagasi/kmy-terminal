@@ -135,6 +135,8 @@ for (const sql of [
   'ALTER TABLE symbols ADD COLUMN tax_subtype TEXT',
   // İşlem tarihi kullanıcı tarafından mı girildi, yoksa varsayıldı mı ('varsayılan'); NULL = kayıt
   'ALTER TABLE transactions ADD COLUMN date_source TEXT',
+  // Fon alımında valör: payların hesaba geçeceği (iktisap) tarih; NULL = işlem günü hesapta
+  'ALTER TABLE transactions ADD COLUMN settle_date TEXT',
 ]) {
   try { db.exec(sql); } catch { /* sütun zaten var */ }
 }

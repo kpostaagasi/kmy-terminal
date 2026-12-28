@@ -15,6 +15,9 @@
 - Fon vergi sınıfı TEFAS'tan (unvan, kategori, fon tipi F/N/M) günde bir kez ve yalnız portföydeki fonlar için alınır. Sınıf belirlenemezse tahmin yapılmaz ve denetim paneline "Vergi sınıfı seç" maddesi düşer.
 - Kullanıcı bir sembol için vergi sınıfını elle seçebilir (`setSymbolTaxClass`); `symbols.tax_class`, `symbols.tax_subtype` ve varsayılan tarihleri işaretlemek için `transactions.date_source` sütunları eklendi.
 - Denetim maddeleri: vergi sınıfı bilinmiyor, alış tarihi varsayıldı, tahmin teyit edilmeli, vergi kuralları güncel olmayabilir.
+- Arayüz: "Tahmini stopaj" etiketi, varlık satırında "teyit edilmeli" / "varsayılan tarih" rozetleri ve "Vergi" düğmesiyle vergi sınıfı seçimi (otomatiğe dönülebilir); satış senaryosunun altında vergi uyarısı ve GİB rehberi bağlantısı. Türkçe ve İngilizce.
+- Fon alışında "Fon hesabınıza geçti mi?" sorusu: cevap verilmezse işlem günü hesapta sayılır; "Valör bekliyor" seçilirse hesaba geçiş tarihi girilir, vergi için alış tarihi bu gündür ve denetim panelinde "Valör bekleyen alım" görünür.
+- Tarihi değiştirilmeden kaydedilen fon alışları "varsayılan" etiketi alır; işlemi düzenleyip kaydetmek tarihi doğrular. Kopyalanan işlemde varsayılan ve valör bilgisi taşınmaz.
 
 ### Değişen
 - Geçişli bağımlılıklarda uyumlu yama güncellemeleri: `@hono/node-server` 2.1.6, `hono` 4.13.16 ve `ip-address` 10.7.6.

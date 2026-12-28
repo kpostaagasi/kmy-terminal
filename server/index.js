@@ -319,7 +319,9 @@ route('GET', '/api/strategies', async () => pf.listStrategies());
 route('POST', '/api/strategies', async ({ body }) => pf.saveStrategy(body));
 route('DELETE', '/api/strategies/:id', async ({ p }) => { pf.deleteStrategy(Number(p.id)); return { ok: true }; });
 route('POST', '/api/symbols/:symbol', async ({ p, body }) => { pf.setSymbolMeta(p.symbol, body); return { ok: true }; });
-route('GET', '/api/symbols', async () => db.prepare('SELECT * FROM symbols WHERE sector IS NOT NULL OR asset_type IS NOT NULL OR manual_price IS NOT NULL ORDER BY symbol').all());
+route('GET', '/api/symbols', async () => db.prepare('SELECT * FROM symbols WHERE sector IS NOT NULL OR asset_type IS NOT NULL OR manual_price IS NOT NULL OR tax_class IS NOT NULL ORDER BY symbol').all());
+// Vergi sınıfı seçimi (taxClass null → otomatik sınıflandırmaya dön)
+route('POST', '/api/symbols/:symbol/tax', async ({ p, body }) => { pf.setSymbolTaxClass(p.symbol, body?.taxClass ?? null, body?.subtype ?? null); broadcast({ t: 'portfolio.changed' }); return { ok: true }; });
 route('POST', '/api/symbols/:symbol/price', async ({ p, body }) => { const r = pf.setManualPrice(p.symbol, body.price, body.date); broadcast({ t: 'portfolio.changed' }); return r; });
 route('POST', '/api/import/csv/preview', async ({ body }) => pf.previewCsv(body.text || '', body.mapping || null));
 route('POST', '/api/import/csv/commit', async ({ body }) => { const r = await pf.commitCsv(body.text || '', body.mapping || null); broadcast({ t: 'portfolio.changed' }); return r; });
