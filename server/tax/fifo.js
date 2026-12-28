@@ -35,7 +35,8 @@ export function buildLots(txs) {
     switch (t.type) {
       case 'BUY': {
         if (!(t.quantity > 0)) break;
-        const total = (t.quantity * t.price + (t.fee || 0) + (t.other_fee || 0)) * fx;
+        // Defterle aynı: alıştaki tüm masraflar (komisyon, BSMV/vergi, diğer ücret) maliyete eklenir
+        const total = (t.quantity * t.price + (t.fee || 0) + (t.tax || 0) + (t.other_fee || 0)) * fx;
         get(k).push({ qty: t.quantity, unitCost: total / t.quantity, acquired: t.date, dateSource });
         break;
       }

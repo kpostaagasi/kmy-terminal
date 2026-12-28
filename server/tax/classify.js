@@ -33,6 +33,7 @@ export function classify(x, rules = loadRules()) {
   const type = x.assetType;
   if (sym.endsWith('.US') || (x.currency && x.currency !== 'TRY')) return { taxClass: 'out_of_scope', reason: 'Yurt dışı / döviz cinsi varlık: beyanname konusu', unverified: false, source: 'sembol' };
   if (['gold', 'fx', 'crypto', 'commodity'].includes(type)) return { taxClass: 'out_of_scope', reason: 'Altın, döviz, kripto veya emtia: bu tahminin kapsamı dışında', unverified: false, source: 'varlık tipi' };
+  if (type === 'bond') return { taxClass: 'out_of_scope', reason: 'Tahvil / mevduat: stopajı faiz geliri üzerinden ayrı kurala tabi, bu tahminin kapsamı dışında', unverified: false, source: 'varlık tipi' };
 
   // Fon (TEFAS'ta kaydı var)
   const f = x.fund;

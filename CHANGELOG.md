@@ -5,6 +5,17 @@
 ### Eklenen
 - Vergi kural motoru (`server/tax/`): GİB Geçici 67. Madde Rehberi (2026) kurallarıyla kazanç üzerinden, FIFO lotlu stopaj tahmini; fonlarda alış tarihine göre oran, TEFAS unvan/kategori/tipine göre vergi sınıfı. Kurallar kaynak ve doğrulama durumuyla `rules-tr.json` içinde. Henüz arayüze bağlı değil; mevcut davranış değişmedi.
 
+### Düzeltilen
+- "Bugün satarsam" stopajı artık GİB kurallarıyla tahmin ediliyor: BIST paylarında %0 (önceden satış tutarının %10'u kesiliyordu), fonlarda kazanç üzerinden ve alış tarihine göre oran (önceden fonlar muaf sayılıyordu), MKYO paylarında kazancın %10'u. Matrah satış tutarı değil kazanç; lotlar FIFO ile ve her aracı kurum için ayrı.
+- Dengeleme önerisindeki kısmi satış vergisi FIFO ile hesaplanıyor (önceden toplam stopaj adede oranlanıyordu).
+- Temettü stopajı yedek değeri %15'e düzeltildi (9286 s. CBK).
+- Tek oranlı "Hisse satış stopajı" ayarı kaldırıldı; farklı bir değer girmiş kullanıcılar denetim panelinde bir kez bilgilendirilir.
+
+### Eklenen (vergi)
+- Fon vergi sınıfı TEFAS'tan (unvan, kategori, fon tipi F/N/M) günde bir kez ve yalnız portföydeki fonlar için alınır. Sınıf belirlenemezse tahmin yapılmaz ve denetim paneline "Vergi sınıfı seç" maddesi düşer.
+- Kullanıcı bir sembol için vergi sınıfını elle seçebilir (`setSymbolTaxClass`); `symbols.tax_class`, `symbols.tax_subtype` ve varsayılan tarihleri işaretlemek için `transactions.date_source` sütunları eklendi.
+- Denetim maddeleri: vergi sınıfı bilinmiyor, alış tarihi varsayıldı, tahmin teyit edilmeli, vergi kuralları güncel olmayabilir.
+
 ### Değişen
 - Geçişli bağımlılıklarda uyumlu yama güncellemeleri: `@hono/node-server` 2.1.6, `hono` 4.13.16 ve `ip-address` 10.7.6.
 - Portföy regresyon testinde canlı fiyatlar yerine sabit tarihli, tutarlı fiyat ve kur verileri kullanıldı; ağ kaynaklı tekrar denemeleri kaldırıldı.

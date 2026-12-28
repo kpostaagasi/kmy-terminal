@@ -130,6 +130,11 @@ for (const sql of [
   'ALTER TABLE symbols ADD COLUMN manual_price_at TEXT',
   'ALTER TABLE transactions ADD COLUMN tax REAL NOT NULL DEFAULT 0',
   'ALTER TABLE transactions ADD COLUMN other_fee REAL NOT NULL DEFAULT 0',
+  // Vergi motoru: kullanıcının seçtiği vergi sınıfı ve alt türü (server/tax/classify.js)
+  'ALTER TABLE symbols ADD COLUMN tax_class TEXT',
+  'ALTER TABLE symbols ADD COLUMN tax_subtype TEXT',
+  // İşlem tarihi kullanıcı tarafından mı girildi, yoksa varsayıldı mı ('varsayılan'); NULL = kayıt
+  'ALTER TABLE transactions ADD COLUMN date_source TEXT',
 ]) {
   try { db.exec(sql); } catch { /* sütun zaten var */ }
 }
@@ -161,7 +166,6 @@ export const DEFAULT_SETTINGS = {
   benchmark: 'XU100',
   benchmarks: ['XU100', 'USDTRY', 'GRAM', 'SPX_TRY', 'BTC_TRY'],
   dividendTaxRate: 0.15,
-  sellTaxRate: 0.10, // BIST hisse satış stopajı (varsayılan %10)
   uiMode: 'chat',
   language: 'auto', // 'auto' (sistem dili) | 'tr' | 'en'
   // Sinyal bildirimi: seans sonrası taramada yeni çıkan sinyaller (server/sinyal.js, signal-watch.js)

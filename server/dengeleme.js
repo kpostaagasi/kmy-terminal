@@ -1,4 +1,5 @@
 // Hedef ağırlığa göre dengeleme: saf hesap (veritabanı ve ağ yok). Emir göndermez, yalnız öneri hesaplar.
+import { estimateSale } from './tax/estimate.js';
 // Girdi hedefleri: classTargets { asset_type | 'cash': yüzde (portföyün)}, symbolTargets { SEMBOL: { cls, pct } } (pct = sınıf içindeki pay, yüzde).
 
 export const CLASS_KEYS = ['stock', 'etf', 'fund', 'gold', 'commodity', 'fx', 'crypto', 'bond', 'other', 'cash'];
@@ -44,9 +45,20 @@ export function parseRate(raw) {
   return n;
 }
 
+// Kısmi satışın tahmini stopajı. Lot bilgisi varsa FIFO ile en eski lotlar satılmış sayılır (GİB §4);
+// lot bilgisi yoksa (eski çağıranlar) tüm pozisyonun stopajı adede oranlanır.
+function estimateTax(h, qty, price, fee) {
+  if (Array.isArray(h.taxLots) && h.taxLots.length && h.taxClass) {
+    const e = estimateSale({ lots: h.taxLots, qty, price, sellCosts: fee || 0, taxClass: h.taxClass, subtype: h.taxSubtype || undefined });
+    return r2(e.tax || 0);
+  }
+  return h.sellTaxable && h.qty > 0 && h.sellTax > 0 ? r2((h.sellTax * qty) / h.qty) : 0;
+}
+
 /**
  * Dengeleme planı.
- *  holdings: [{ symbol, asset_type, value, price, qty, missingFx, sellTax, sellTaxable }]
+ *  holdings: [{ symbol, asset_type, value, price, qty, missingFx, sellTax, sellTaxable, taxClass?, taxSubtype?, taxLots? }]
+ *  (taxLots + taxClass varsa kısmi satışın stopajı FIFO ile tahmin edilir; yoksa eski orantılı yöntem)
  *  totalValue: portföy toplamı (nakit takibi açıksa nakit dahil), cash: nakit TL (takip kapalıysa null)
  *  fresh: { SEMBOL: { price } } portföyde olmayan hedef sembollerinin fiyatı
  *  extra: ek nakit (TL, ≥ 0). 0 → al/sat; > 0 → yalnız alım
@@ -131,7 +143,7 @@ export function plan({ holdings = [], totalValue, cash = null, cashTracking = fa
     if (w > 0) { out.action = 'al'; buys += tl + (fee || 0); }
     else {
       out.action = 'sat';
-      out.taxEst = l.h.sellTaxable && l.h.qty > 0 && l.h.sellTax > 0 ? r2((l.h.sellTax * qty) / l.h.qty) : 0;
+      out.taxEst = estimateTax(l.h, qty, l.price, fee);
       sellsNet += tl - out.taxEst - (fee || 0);
     }
     rows.push(out);

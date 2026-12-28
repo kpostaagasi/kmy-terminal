@@ -4,7 +4,12 @@
 // Toplam K/Z ayrışımı (nakit takibi açıkken):
 //   Toplam değer − Net yatırılan = Açık poz. K/Z + Gerçekleşen K/Z + Temettü + Faiz − Masraf + Kur farkı (gerçekleşen + açık)
 import { db, tx, getSettings } from './db.js';
-import { getQuotes, getHistory, getDividends, normalize, sectorOf, currencyOf, SPECIAL, priceOnDate, isBist } from './market.js';
+import { getQuotes, getHistory, getDividends, normalize, sectorOf, currencyOf, SPECIAL, priceOnDate, isBist, isFund } from './market.js';
+import { fundTaxInfo } from './funds.js';
+import { loadRules, isStale } from './tax/rules.js';
+import { classify, TAX_CLASSES } from './tax/classify.js';
+import { buildLots } from './tax/fifo.js';
+import { estimateSale } from './tax/estimate.js';
 import { annualization } from './indicators.js';
 import * as universe from './universe.js';
 import { pickTarget, targetTotals } from './hedef.js';
@@ -410,10 +415,19 @@ function manualPrices() {
 function symbolMeta() {
   return Object.fromEntries(db.prepare('SELECT symbol, asset_type FROM symbols WHERE asset_type IS NOT NULL').all().map((r) => [r.symbol, r.asset_type]));
 }
-
-// Satış stopajına tabi enstrümanlar: yalnız BIST hisse ve ETF. Fon, tahvil, mevduat, altın,
-// döviz, kripto ve yurt dışı hisseler muaftır — sembol biçiminden tahmin etmek tahvile %10 kesiyordu.
-const TAXABLE = new Set(['stock', 'etf']);
+// Kullanıcının elle seçtiği vergi sınıfı (sınıflandırmanın önüne geçer)
+function symbolTaxMeta() {
+  return Object.fromEntries(db.prepare('SELECT symbol, tax_class, tax_subtype FROM symbols WHERE tax_class IS NOT NULL').all().map((r) => [r.symbol, r]));
+}
+// Eski tek oranlı "satış stopajı" ayarı kaldırıldı (oran türe ve alış tarihine göre değişir).
+// Kullanıcı varsayılandan farklı bir değer girmişse bir kez bilgilendirilir.
+function legacySellTaxRate() {
+  try {
+    const row = db.prepare("SELECT value FROM settings WHERE key = 'sellTaxRate'").get();
+    const v = row ? Number(JSON.parse(row.value)) : null;
+    return v != null && Number.isFinite(v) && Math.abs(v - 0.10) > 1e-9 ? v : null;
+  } catch { return null; }
+}
 
 const COUNTRY_BY_CUR = { USD: 'ABD', EUR: 'Euro bölgesi', GBP: 'Birleşik Krallık', CHF: 'İsviçre', JPY: 'Japonya' };
 function countryOf(sym, type, cur) {
@@ -437,14 +451,21 @@ const money0 = (n) => Math.round(n).toLocaleString('tr-TR');
 
 export async function summary() {
   if (cache && Date.now() - cache.at < 10_000) return cache.data;
-  const L = computeLedger();
+  const txs = allTx();
+  const L = computeLedger(txs);
+  // Vergi tahmini için FIFO lotları (yalnız vergi; K/Z ortalama maliyetle kalır)
+  const { lots: taxLotMap } = buildLots(txs);
+  const taxRules = loadRules();
   const symbols = L.holdings.map((h) => h.symbol);
   const [quotes, fx] = await Promise.all([getQuotes(symbols).catch(() => ({})), fxRates().catch(() => ({ TRY: { now: 1, prev: 1 } }))]);
   const manual = manualPrices();
   const userTypes = symbolMeta();
+  const userTax = symbolTaxMeta();
+  // Fon bilgisi yalnız portföydeki fonlar için (TEFAS, günlük önbellek); ulaşılamazsa null
+  const fundSyms = L.holdings.filter((h) => !userTax[h.symbol] && (isFund(h.symbol) || (userTypes[h.symbol] || h.asset_type) === 'fund')).map((h) => h.symbol);
+  const fundInfo = Object.fromEntries(await Promise.all(fundSyms.map(async (s) => [s, await fundTaxInfo(s).catch(() => null)])));
   let value = 0, cost = 0, dayChange = 0;
-  const sellRate = Number(getSettings().sellTaxRate ?? 0.10);
-  const unknownTax = [];
+  const unknownTax = [], assumedTax = [], unverifiedTax = [];
   const holdings = L.holdings.map((h) => {
     const q = quotes[h.symbol];
     const m = manual[h.symbol];
@@ -458,15 +479,36 @@ export async function summary() {
     // Günlük değişim TL bazında: fiyat + kur değişimi birlikte
     const dc = q?.prevClose != null && rate ? h.qty * (price * rate.now - q.prevClose * rate.prev) : 0;
     if (v != null) { value += v; cost += h.cost; dayChange += dc; }
-    // "Bugün satarsam" senaryosu: brüt satış tutarı, stopaj kesintisi ve elde kalan net tutar.
-    // Kapsam enstrüman tipine göre belirlenir: kullanıcı sembol tablosunda tip tanımladıysa o,
-    // yoksa işlem kaydındaki tip esas. Tip belirsizse muaf kabul edilip uyarıya düşülür.
+    // "Bugün satarsam" senaryosu: brüt satış tutarı, TAHMİNİ stopaj ve elde kalan net tutar.
+    // Stopaj GİB geçici 67 kurallarıyla kazanç üzerinden, FIFO lotlarıyla ve her platform için ayrı
+    // hesaplanır (server/tax). Vergi sınıfı belirlenemezse tahmin yapılmaz (0 sayılır, uyarıya düşer).
     const instType = userTypes[h.symbol] || h.asset_type;
-    const typeKnown = !!userTypes[h.symbol] || (!!h.asset_type && h.asset_type !== 'other');
-    const sellTax = typeKnown && TAXABLE.has(instType) && isBist(h.symbol) && qCur === 'TRY' ? sellRate : 0;
-    if (isBist(h.symbol) && !typeKnown) unknownTax.push(h.symbol);
+    const ut = userTax[h.symbol];
+    const cls = classify({
+      symbol: h.symbol, userClass: ut?.tax_class, userSubtype: ut?.tax_subtype, assetType: instType, currency: qCur,
+      isBist: isBist(h.symbol), inUniverse: !!universe.stock(h.symbol) || (instType === 'stock' && isBist(h.symbol)),
+      sector: sectorOf(h.symbol), fund: fundInfo[h.symbol] || null,
+    }, taxRules);
     const gross = v == null ? null : v;
-    const tax = gross == null ? null : gross * sellTax;
+    const platLots = h.platforms.map((pl) => taxLotMap.get(`${h.symbol}|${pl}`) || []);
+    let tax = gross == null ? null : 0, taxUnverified = cls.unverified, assumedDates = false, ruleIds = [];
+    if (gross != null && rate) {
+      if (cls.taxClass === 'unknown') unknownTax.push(h.symbol);
+      else {
+        for (const lots of platLots) {
+          const q = lots.reduce((a, l) => a + l.qty, 0);
+          if (!(q > 0)) continue;
+          const e = estimateSale({ lots, qty: q, price: price * rate.now, taxClass: cls.taxClass, subtype: cls.subtype }, taxRules);
+          tax += e.tax || 0;
+          taxUnverified = taxUnverified || e.unverified;
+          assumedDates = assumedDates || e.assumedDates;
+          ruleIds.push(...e.ruleIds);
+        }
+        ruleIds = [...new Set(ruleIds)];
+        if (assumedDates) assumedTax.push(h.symbol);
+        if (taxUnverified && tax > 0) unverifiedTax.push(h.symbol);
+      }
+    }
     const netSell = gross == null ? null : gross - tax;
     const realizedNow = netSell == null ? null : netSell - h.cost;
     // Döviz cinsi varlıkta K/Z = fiyat etkisi (kendi para biriminde) + kur etkisi; toplamları pnl'e eşittir
@@ -481,7 +523,11 @@ export async function summary() {
       price, priced: priceSource !== 'son işlem', priceSource, priceTime, changePct: q?.changePct ?? null,
       value: v, dayChange: dc, pnl: v != null ? v - h.cost : null, pnlPct: v != null && h.cost ? (v / h.cost - 1) * 100 : null,
       realized: L.realizedBySym[h.symbol] || 0, dividends: L.dividendsBySym[h.symbol] || 0, firstDate: h.firstDate,
-      sellGross: gross, sellTax: tax, sellNet: netSell, sellRealized: realizedNow, sellTaxRate: sellTax, sellTaxable: sellTax > 0,
+      // sellTaxRate: kazanç değil satış tutarına göre efektif oran (geriye uyum: eski alan adı korunur)
+      sellGross: gross, sellTax: tax, sellNet: netSell, sellRealized: realizedNow, sellTaxRate: gross ? (tax || 0) / gross : 0, sellTaxable: (tax || 0) > 0,
+      taxClass: cls.taxClass, taxSubtype: cls.subtype || null, taxReason: cls.reason, taxUnverified, taxAssumedDates: assumedDates, taxRuleIds: ruleIds,
+      // Dengeleme kısmi satış tahmini için platformlar birleşik, alış tarihine göre sıralı FIFO lotları
+      taxLots: platLots.flat().map((l) => ({ ...l })).sort((a, b) => (a.acquired < b.acquired ? -1 : a.acquired > b.acquired ? 1 : 0)),
       missingFx: !rate,
     };
   });
@@ -579,6 +625,13 @@ export async function summary() {
     const drift = (total - lastPt.value) / total;
     if (Math.abs(drift) > 0.01) addAudit({ code: 'series_drift', severity: 'uyari', title: 'Özet ile değer grafiği uyuşmuyor', detail: `${lastPt.date} tarihli seri noktası ${money0(lastPt.value)} ₺, bugünkü değer ${money0(total)} ₺ (%${(drift * 100).toFixed(1)} sapma)`, action: 'Geçmiş değer ekle' });
   }
+  // Vergi tahmini denetimi
+  if (unknownTax.length) addAudit({ code: 'tax_class_unknown', severity: 'uyari', title: 'Vergi sınıfı belirlenemedi', detail: `${unknownTax.join(', ')} — tahmini stopaj hesaplanmadı (0 gösteriliyor)`, action: 'Vergi sınıfı seç' });
+  if (assumedTax.length) addAudit({ code: 'tax_assumed_date', severity: 'bilgi', title: 'Gözden geçirin: alış tarihi varsayıldı', detail: `${assumedTax.join(', ')} — alış tarihi girilmediği için ekleme günü esas alındı; fonlarda stopaj oranı alış tarihine bağlıdır`, action: 'İşlem tarihini düzenle' });
+  if (unverifiedTax.length) addAudit({ code: 'tax_unverified', severity: 'bilgi', title: 'Tahmini stopaj teyit edilmeli', detail: `${unverifiedTax.join(', ')} — uygulanan kural birincil kaynakta doğrulanmadı ya da bazı adetlerin alış kaydı yok`, action: 'Aracı kurum dökümüyle karşılaştır' });
+  if (isStale(taxRules)) addAudit({ code: 'tax_rules_stale', severity: 'uyari', title: 'Vergi kuralları güncel olmayabilir', detail: `Kural sürümü ${taxRules.version}, son kontrol ${taxRules.checkedAt}`, action: 'kmy terminali güncelle' });
+  const legacyRate = legacySellTaxRate();
+  if (legacyRate != null) addAudit({ code: 'tax_legacy_setting', severity: 'bilgi', title: 'Tek oranlı satış stopajı ayarı kaldırıldı', detail: `Ayarlarda %${(legacyRate * 100).toLocaleString('tr-TR')} girilmişti. Stopaj artık varlık türüne ve alış tarihine göre, kazanç üzerinden tahmin ediliyor (GİB geçici 67 rehberi).`, action: 'Bilgi' });
   audit.sort((a, b) => SEV[a.severity] - SEV[b.severity]);
   const warnings = W;
 
@@ -681,8 +734,8 @@ export async function dividendReport() {
     bySymbol[it.symbol] = (bySymbol[it.symbol] || 0) + it.amount;
   }
   const s = await summary();
-  // BIST hisse senetlerinde uygulanan temettü stopajı %10'dur. Kullanıcı ayarlardan değiştirebilir.
-  const taxRate = Number(getSettings().dividendTaxRate ?? 0.10);
+  // Yurt içi temettü stopajı %15'tir (9286 s. CBK, 22.12.2024 sonrası). Kullanıcı ayarlardan değiştirebilir.
+  const taxRate = Number(getSettings().dividendTaxRate ?? 0.15);
   const today = new Date().toISOString().slice(0, 10);
   // İlan edilmiş gelecek temettüler (İş Yatırım) — yalnızca BIST
   const bistHoldings = s.holdings.filter((h) => isBist(h.symbol));
@@ -1261,6 +1314,19 @@ export function setSymbolMeta(symbol, { name, sector, asset_type, currency }) {
   db.prepare(`INSERT INTO symbols(symbol, name, sector, asset_type, currency) VALUES(?,?,?,?,?)
     ON CONFLICT(symbol) DO UPDATE SET name = COALESCE(excluded.name, symbols.name), sector = COALESCE(excluded.sector, symbols.sector),
     asset_type = COALESCE(excluded.asset_type, symbols.asset_type), currency = COALESCE(excluded.currency, symbols.currency)`).run(s, name ?? null, sector ?? null, asset_type ?? null, currency ?? null);
+  invalidate();
+}
+
+/**
+ * Kullanıcının bir sembol için seçtiği vergi sınıfı (otomatik sınıflandırmanın önüne geçer).
+ * taxClass null → seçim kaldırılır, otomatik sınıflandırmaya dönülür.
+ */
+export function setSymbolTaxClass(symbol, taxClass, subtype = null) {
+  const s = normalize(symbol);
+  if (taxClass != null && !TAX_CLASSES.includes(taxClass)) throw new Error(`Geçersiz vergi sınıfı: ${taxClass}`);
+  if (subtype != null && !['reduced', 'excluded'].includes(subtype)) throw new Error(`Geçersiz alt tür: ${subtype}`);
+  db.prepare(`INSERT INTO symbols(symbol, tax_class, tax_subtype) VALUES(?,?,?)
+    ON CONFLICT(symbol) DO UPDATE SET tax_class = excluded.tax_class, tax_subtype = excluded.tax_subtype`).run(s, taxClass ?? null, taxClass ? subtype : null);
   invalidate();
 }
 

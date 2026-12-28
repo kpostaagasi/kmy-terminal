@@ -31,6 +31,8 @@ for (const [symbol, price] of Object.entries(prices)) {
   cachePut(`hist:${symbol}:2y:1d`, barTimes.map((t) => ({ t, o: price, h: price, l: price, c: price, v: 0 })));
 }
 cachePut('tefas:px:TTE:1', barTimes.map((t) => ({ t, c: prices.TTE, name: 'TTE' })));
+// Vergi sınıflandırması için TEFAS fon bilgisi (canlı TEFAS yanıtından, 20.12.2026)
+cachePut('tefas:taxinfo:TTE', { title: 'İŞ PORTFÖY BIST TEKNOLOJİ AĞIRLIK SINIRLAMALI ENDEKSİ HİSSE SENEDİ (TL) FONU (HİSSE SENEDİ YOĞUN FON)', category: 'Hisse Senedi Fonu', type: 'F' });
 
 const pf = await import('../server/portfolio.js');
 pf.setManualPrice('CEYREK', prices.CEYREK, '2026-06-15');
@@ -113,16 +115,30 @@ check('AAPL K/Z = fiyat etkisi + kur etkisi', aaplH.pnlPrice + aaplH.pnlFx, aapl
 const usdCash = S.cash.filter((c) => c.currency === 'USD').reduce((a, c) => a + c.valueTRY, 0);
 const hedged = S.holdings.filter((h) => ['AAPL.US', 'CEYREK'].includes(h.symbol)).reduce((a, h) => a + h.value, 0) + usdCash;
 check('TL dışı pay (AAPL + çeyrek + USD nakit)', S.distribution.nonTl.value, hedged);
-// Satış senaryosu: BIST hisselerinde stopaj kesilir, yurt dışı varlık ve fonlarda uygulanmaz
+// Satış senaryosu: tahmini stopaj GİB geçici 67 kurallarıyla, kazanç üzerinden ve FIFO ile (server/tax)
 const sellable = S.holdings.filter((h) => h.value != null);
 for (const h of sellable) {
-  const wantTax = h.sellTaxable ? h.value * 0.1 : 0;
-  check(`${h.symbol} stopaj = değer × oran`, h.sellTax, wantTax, 0.01);
   check(`${h.symbol} satışa çevir (net) = değer − stopaj`, h.sellNet, h.value - h.sellTax, 0.01);
   check(`${h.symbol} satış K/Z = net − maliyet`, h.sellRealized, h.sellNet - h.cost, 0.01);
 }
-check('BIST hissesi stopaja tabi', S.holdings.find((h) => h.symbol === 'THYAO')?.sellTaxable, true);
-check('ABD hissesi stopaja tabi değil', S.holdings.find((h) => h.symbol === 'AAPL.US')?.sellTaxable, false);
+const H_ = (s) => S.holdings.find((h) => h.symbol === s);
+check('BIST payında stopaj %0 (GİB §12.2)', H_('THYAO')?.sellTax, 0);
+check('BIST payı vergi sınıfı', H_('THYAO')?.taxClass === 'bist_share', true);
+check('Hisse senedi yoğun fon (TTE) stopaj 0', H_('TTE')?.sellTax, 0);
+check('TTE vergi sınıfı TEFAS unvanından', H_('TTE')?.taxClass === 'equity_fund', true);
+check('ABD hissesi kapsam dışı', H_('AAPL.US')?.taxClass === 'out_of_scope', true);
+check('Çeyrek altın kapsam dışı', H_('CEYREK')?.taxClass === 'out_of_scope', true);
+check('Vergi sınıfı bilinmeyen varlık yok', S.audit.some((a) => a.code === 'tax_class_unknown'), false);
+// Kullanıcı seçimi: TUPRS'yi MKYO sayalım → (40 × 180) − (40 × 150 + 5) = 1195 kazanç × %10 = 119,5
+pf.setSymbolTaxClass('TUPRS', 'mkyo_share');
+// Kullanıcı seçimi: TTE'yi diğer fon sayalım → alış 2.5.2025 (%15 dönemi): 1000 × (1,5 − 1,2) = 300 × %15 = 45
+pf.setSymbolTaxClass('TTE', 'other_fund', 'reduced');
+const ST = await pf.summary();
+check('Kullanıcı seçimi: MKYO kazancın %10\'u (119,5)', ST.holdings.find((h) => h.symbol === 'TUPRS')?.sellTax, 119.5, 0.01);
+check('Kullanıcı seçimi: diğer fon, alış tarihine göre %15 (45)', ST.holdings.find((h) => h.symbol === 'TTE')?.sellTax, 45, 0.01);
+check('Toplam stopaj = Σ kesinti (kullanıcı seçimiyle)', ST.totals.sellTax, ST.holdings.filter((h) => h.value != null).reduce((a, h) => a + h.sellTax, 0), 0.01);
+pf.setSymbolTaxClass('TUPRS', null);
+pf.setSymbolTaxClass('TTE', null);
 check('Toplam satışa çevir = Σ net', t.sellNet, sellable.reduce((a, h) => a + h.sellNet, 0), 0.01);
 check('Toplam stopaj = Σ kesinti', t.sellTax, sellable.reduce((a, h) => a + h.sellTax, 0), 0.01);
 const D = await pf.dividendReport();

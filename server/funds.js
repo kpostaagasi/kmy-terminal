@@ -13,7 +13,7 @@ const PERIYOD = { '1d': 13, '5d': 13, '1mo': 1, '3mo': 3, '6mo': 6, ytd: 0, '1y'
 let chain = Promise.resolve();
 let blockedUntil = 0;
 /** TEFAS'a sıralı POST (aynı anda tek istek, aralarında kısa bekleme; 429'da ~45 sn geri çekil) */
-function post(endpoint, body) {
+function post(endpoint, body, raw = false) {
   const run = async () => {
     if (Date.now() < blockedUntil) throw new Error('TEFAS istek sınırı; biraz sonra yeniden denenecek');
     const res = await fetch(`${BASE}/${endpoint}`, {
@@ -25,7 +25,7 @@ function post(endpoint, body) {
     const d = await res.json();
     if (d.errorMessage) throw new Error(`TEFAS: ${d.errorMessage}`);
     await new Promise((r) => setTimeout(r, 250));
-    return d.resultList || [];
+    return raw ? d : d.resultList || [];
   };
   const p = chain.then(run, run);
   chain = p.catch(() => {});
@@ -51,6 +51,33 @@ export async function fundList() {
 export async function fundName(code) {
   const hit = (await fundList().catch(() => [])).find((x) => x.code === code);
   return hit?.name || null;
+}
+
+/**
+ * Vergi sınıflandırması için TEFAS fon bilgisi: unvan, kategori (fonKategori) ve tip (F yatırım fonu,
+ * N borsa yatırım fonu, M emeklilik fonu). Yalnızca portföydeki fonlar için çağrılır; günde bir kez
+ * önbelleğe alınır, istekler mevcut sıralı kuyruktan geçer. Ulaşılamazsa null döner (tahmin yapılmaz).
+ * @returns {Promise<{title:string|null, category:string|null, type:string|null}|null>}
+ */
+export async function fundTaxInfo(code) {
+  const key = `tefas:taxinfo:${code}`;
+  const hit = cacheGet(key, 24 * 3600_000);
+  if (hit) return hit;
+  try {
+    const [info] = await post('fonBilgiGetir', { fonKodu: code, dil: 'TR' });
+    if (!info) return null;
+    // fonTipiGetir yanıtı resultList değil, üst düzeyde `fonTipi` alanı döndürür
+    const tip = await post('fonTipiGetir', { fonKodu: code }, true).catch(() => null);
+    const out = {
+      title: String(info.fonUnvan || '').trim() || null,
+      category: info.fonKategori || null,
+      type: tip?.fonTipi || null,
+    };
+    cachePut(key, out);
+    return out;
+  } catch {
+    return null;
+  }
 }
 
 /** Fon adıyla / koduyla arama (yerel liste üzerinden). Puan evrenle aynı ölçekte. */
