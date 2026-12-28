@@ -16,7 +16,7 @@
 - Kullanıcı bir sembol için vergi sınıfını elle seçebilir (`setSymbolTaxClass`); `symbols.tax_class`, `symbols.tax_subtype` ve varsayılan tarihleri işaretlemek için `transactions.date_source` sütunları eklendi.
 - Denetim maddeleri: vergi sınıfı bilinmiyor, alış tarihi varsayıldı, tahmin teyit edilmeli, vergi kuralları güncel olmayabilir.
 - Arayüz: "Tahmini stopaj" etiketi, varlık satırında "teyit edilmeli" / "varsayılan tarih" rozetleri ve "Vergi" düğmesiyle vergi sınıfı seçimi (otomatiğe dönülebilir); satış senaryosunun altında vergi uyarısı ve GİB rehberi bağlantısı. Türkçe ve İngilizce.
-- Fon alışında "Fonun valörü" sorusu (T+0 / T+1 / T+2 …): varsayılan T+0, fon işlem günü hesapta sayılır ve portföyde hemen görünür. T+1 ve sonrası seçilirse hesaba geçiş günü iş günü sayılarak (hafta sonu ve resmî tatiller atlanır) bulunur; vergi için alış tarihi bu gündür ve denetim panelinde "Valör bekleyen alım" bilgisi görünür.
+- Fon alışında "Fonun valörü" sorusu (T+0 / T+1 / T+2 …): varsayılan T+0, fon işlem günü hesapta sayılır ve portföyde hemen görünür. T+1 ve sonrası seçilirse hesaba geçiş günü iş günü sayılarak (hafta sonu ve resmî tatiller atlanır) bulunur; formda TEFAS'taki alım valörü (fon profili, `fonProfilBilgiGetir`) ipucu olarak gösterilir, seçim kullanıcıda kalır; vergi için alış tarihi bu gündür ve denetim panelinde "Valör bekleyen alım" bilgisi görünür.
 - Tarihi değiştirilmeden kaydedilen fon alışları "varsayılan" etiketi alır; işlemi düzenleyip kaydetmek tarihi doğrular. Kopyalanan işlemde varsayılan ve valör bilgisi taşınmaz.
 
 ### Değişen

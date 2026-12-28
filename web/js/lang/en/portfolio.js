@@ -523,6 +523,7 @@ export default {
   'İşlem eklendi': 'Transaction added',
   // ── Vergi (tahmini stopaj, server/tax) ──
   'Fonun valörü': 'Fund settlement',
+  "TEFAS'a göre bu fonun alım valörü T+{n}. Paylar hesabınıza ne zaman geçti? Seçmezseniz bugün hesapta sayılır (T+0).": 'According to TEFAS, this fund settles purchases at T+{n}. When did the units reach your account? If you do not choose, they count as in your account today (T+0).',
   'Kayıtlı: {d} hesaba geçiş': 'Saved: settles {d}',
   'T+0 · bugün hesapta': 'T+0 · in your account today',
   'T+1 · 1 iş günü sonra': 'T+1 · 1 business day later',

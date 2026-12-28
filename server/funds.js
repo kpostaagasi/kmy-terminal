@@ -80,6 +80,29 @@ export async function fundTaxInfo(code) {
   }
 }
 
+/**
+ * TEFAS fon profili: alım ve satım valörü (iş günü), işlem saatleri ve TEFAS durumu. Günlük önbellek.
+ * TEFAS alan adları fon açısındandır: fonGeriAlisValor = yatırımcının ALIMI (pay hesaba geçiş),
+ * fonSatisValor = yatırımcının SATIŞI (para hesaba geçiş). Ulaşılamazsa null.
+ * @returns {Promise<{buyValor:number|null, sellValor:number|null, start:string|null, end:string|null, status:string|null}|null>}
+ */
+export async function fundProfile(code) {
+  const key = `tefas:profile:${code}`;
+  const hit = cacheGet(key, 24 * 3600_000);
+  if (hit) return hit;
+  try {
+    const d = await post('fonProfilBilgiGetir', { fonKodu: code, dil: 'TR' }, true);
+    const r = (Array.isArray(d?.resultList) ? d.resultList[0] : d) || null;
+    if (!r || (r.fonGeriAlisValor == null && r.fonSatisValor == null)) return null;
+    const n = (v) => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
+    const out = { buyValor: n(r.fonGeriAlisValor), sellValor: n(r.fonSatisValor), start: r.basIsSaat || null, end: r.sonIsSaat || null, status: r.tefasDurum || null };
+    cachePut(key, out);
+    return out;
+  } catch {
+    return null;
+  }
+}
+
 /** Fon adıyla / koduyla arama (yerel liste üzerinden). Puan evrenle aynı ölçekte. */
 export async function searchFunds(q, limit = 8) {
   const needle = trFold(q).trim();

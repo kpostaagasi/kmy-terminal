@@ -694,7 +694,7 @@ export async function openTxModal(init = {}) {
     body: `<form id="txForm" class="form-grid">
       <div class="field"><label>${t('İşlem türü')}</label><select name="type">${Object.entries(T).map(([k, l]) => `<option value="${k}" ${v.type === k ? 'selected' : ''}>${esc(tx(l))}</option>`).join('')}</select></div>
       <div class="field"><label>${t('Tarih')}</label><input type="date" name="date" value="${esc(v.date)}" max="${today()}" required>${v.date_source === 'varsayılan' ? `<div class="dim" style="font-size:10.5px">${t('Bu tarih varsayıldı. Kaydettiğinizde doğrulanmış sayılır.')}</div>` : ''}</div>
-      <div class="field" data-f="settle"><label>${t('Fonun valörü')}</label><select name="settle_days">${v.settle_date ? `<option value="keep" selected>${t('Kayıtlı: {d} hesaba geçiş', { d: dateTR(v.settle_date) })}</option>` : ''}<option value="0" ${!v.settle_date ? 'selected' : ''}>${t('T+0 · bugün hesapta')}</option><option value="1">${t('T+1 · 1 iş günü sonra')}</option><option value="2">${t('T+2 · 2 iş günü sonra')}</option><option value="3">T+3</option><option value="4">T+4</option></select><div class="dim" style="font-size:10.5px">${t('Bilmiyorsanız T+0 kalsın; sonradan düzenleyebilirsiniz.')}</div></div>
+      <div class="field" data-f="settle"><label>${t('Fonun valörü')}</label><select name="settle_days">${v.settle_date ? `<option value="keep" selected>${t('Kayıtlı: {d} hesaba geçiş', { d: dateTR(v.settle_date) })}</option>` : ''}<option value="0" ${!v.settle_date ? 'selected' : ''}>${t('T+0 · bugün hesapta')}</option><option value="1">${t('T+1 · 1 iş günü sonra')}</option><option value="2">${t('T+2 · 2 iş günü sonra')}</option><option value="3">T+3</option><option value="4">T+4</option></select><div class="dim" style="font-size:10.5px" id="valorHint">${t('Bilmiyorsanız T+0 kalsın; sonradan düzenleyebilirsiniz.')}</div></div>
       <div class="field" data-f="symbol"><label id="symLbl">${t('Sembol')}</label><input name="symbol" value="${esc(v.symbol || '')}" placeholder="${esc(t('THYAO, AAPL.US, GRAM, fon kodu…'))}" autocomplete="off"></div>
       <div class="field" data-f="asset"><label>${t('Varlık sınıfı')}</label><select name="asset_type"><option value="">${t('Otomatik')}</option>${Object.entries(A).map(([k, l]) => `<option value="${k}" ${v.asset_type === k ? 'selected' : ''}>${esc(tx(l))}</option>`).join('')}</select></div>
       <div class="field" data-f="qty"><label id="qtyLbl">${t('Miktar')}</label><input type="number" step="any" name="quantity" value="${v.quantity ?? ''}"></div>
@@ -782,6 +782,21 @@ export async function openTxModal(init = {}) {
   f.symbol.addEventListener('change', async () => {
     if (!f.price.value && f.symbol.value && ['BUY', 'SELL'].includes(f.type.value)) { const q = await api(`/quote/${encodeURIComponent(f.symbol.value)}`).catch(() => null); if (q?.price) { f.price.value = q.price; sync(); } }
   });
+  // TEFAS'taki alım valörünü ipucu olarak göster; seçim kullanıcıda kalır, seçilmezse T+0 (bugün hesapta)
+  let valorFor = '';
+  const valorHint = async () => {
+    const code = f.symbol.value.trim().toUpperCase();
+    const el = $('#valorHint', f);
+    if (!el || $('[data-f=settle]', f).hidden || code === valorFor) return;
+    valorFor = code;
+    const pr = /^[A-Z0-9]{3}$/.test(code) ? await api(`/funds/${encodeURIComponent(code)}/profile`).catch(() => null) : null;
+    if (valorFor !== code) return;
+    el.textContent = pr?.buyValor != null
+      ? t('TEFAS\'a göre bu fonun alım valörü T+{n}. Paylar hesabınıza ne zaman geçti? Seçmezseniz bugün hesapta sayılır (T+0).', { n: pr.buyValor })
+      : t('Bilmiyorsanız T+0 kalsın; sonradan düzenleyebilirsiniz.');
+  };
+  f.addEventListener('change', valorHint);
+  valorHint();
   // Kullanıcı tarihi hiç değiştirmeden yeni alış kaydederse tarih "varsayılan" işaretlenir (K21)
   let dateTouched = false;
   f.date.addEventListener('input', () => { dateTouched = true; });
