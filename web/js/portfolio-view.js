@@ -25,7 +25,7 @@ root.innerHTML = `<div class="subtabs" role="tablist">${TABS.map(([k, l]) => `<b
 $('.subtabs', root).addEventListener('click', (e) => { const b = e.target.closest('[data-t]'); if (b) { tab = b.dataset.t; localSet('pfTab', tab); emit('pf:tab', tab); render(); } });
 $('#pfAdd').onclick = () => openTxModal();
 const body = $('#pfBody');
-body.addEventListener('click', (e) => { if (tab === 'varliklar') onHoldingClick(e); });
+body.addEventListener('click', (e) => { const au = e.target.closest('[data-audit]'); if (au) { onAuditClick(au.dataset.audit); return; } if (tab === 'varliklar') onHoldingClick(e); });
 
 async function load() {
   try { data = await api('/portfolio'); } catch (e) { data = null; toast(tx(e.message), 'err'); }
@@ -73,10 +73,17 @@ function warningsHtml() {
 }
 const SEV_ICON = { kritik: '🔴', uyari: '⚠️', bilgi: 'ℹ️' };
 const SEV_CLS = { kritik: 'down', uyari: '', bilgi: 'dim' };
+// Vergi denetim maddelerinin düğmeleri: ilgili sekmeyi açar; 'ack' bildirimi kalıcı olarak kapatır
+const AUDIT_GO = { tax_class_unknown: 'varliklar', tax_assumed_date: 'islemler', pending_settlement: 'islemler', tax_legacy_setting: 'ack' };
+async function onAuditClick(code) {
+  const go = AUDIT_GO[code];
+  if (go === 'ack') { try { await api('/settings/legacy-sell-tax', { method: 'DELETE' }); } catch (e) { toast(tx(e.message), 'err'); } return; }
+  if (go) $(`.subtabs [data-t="${go}"]`, root)?.click();
+}
 function auditHtml() {
   const a = data?.audit || [];
   if (!a.length) return '';
-  return `<div class="card warn" style="margin-bottom:12px"><b>${t('Bütünlük denetimi')}</b>${a.map((x) => `<div class="${SEV_CLS[x.severity] || ''}">${SEV_ICON[x.severity] || '⚠'} <b>${esc(tx(x.title))}</b> — ${esc(tx(x.detail))}${x.action ? ` <span class="ghost">${esc(t(x.action))}</span>` : ''}</div>`).join('')}</div>`;
+  return `<div class="card warn" style="margin-bottom:12px"><b>${t('Bütünlük denetimi')}</b>${a.map((x) => `<div class="${SEV_CLS[x.severity] || ''}">${SEV_ICON[x.severity] || '⚠'} <b>${esc(tx(x.title))}</b> — ${esc(tx(x.detail))}${x.action ? (AUDIT_GO[x.code] ? ` <button class="ghost" data-audit="${esc(x.code)}">${esc(t(x.action))}</button>` : ` <span class="ghost">${esc(t(x.action))}</span>`) : ''}</div>`).join('')}</div>`;
 }
 
 // ── Özet ─────────────────────────────────────────
@@ -274,7 +281,7 @@ export function openTaxClassModal(symbol, current = {}) {
   const m = modal({
     title: t('{s} için vergi sınıfı', { s: symbol }),
     body: `<p class="muted">${t('Otomatik sınıflandırma (BIST listesi ve TEFAS bilgisi) yanlışsa sınıfı buradan seçin. Seçiminiz otomatik sınıflandırmanın önüne geçer.')}</p>
-      <form class="form-grid" id="taxf"><div class="field" style="grid-column:1/-1"><label>${t('Vergi sınıfı')}</label><select name="cls">${opts.map(([k, l]) => `<option value="${k}" ${current.taxClass === k ? 'selected' : ''}>${esc(t(l))}</option>`).join('')}</select></div>
+      <form class="form-grid" id="taxf"><div class="field" style="grid-column:1/-1"><label>${t('Vergi sınıfı')}</label><select name="cls">${opts.some(([k]) => k === current.taxClass) ? '' : `<option value="" selected disabled>${t('Seçin…')}</option>`}${opts.map(([k, l]) => `<option value="${k}" ${current.taxClass === k ? 'selected' : ''}>${esc(t(l))}</option>`).join('')}</select></div>
       <div class="field" style="grid-column:1/-1" data-sub><label>${t('Fon türü (indirimli oranlar için)')}</label><select name="sub"><option value="reduced" ${current.taxSubtype !== 'excluded' ? 'selected' : ''}>${t('İndirimli oranlardan yararlanabilir')}</option><option value="excluded" ${current.taxSubtype === 'excluded' ? 'selected' : ''}>${t('Değişken, karma, serbest, eurobond, dış borçlanma, yabancı veya döviz fonu')}</option></select></div></form>
       ${current.taxReason ? `<p class="dim" style="font-size:11px">${t('Şu anki sınıf')}: ${esc(tx(current.taxReason))}</p>` : ''}${taxNote()}`,
     footer: `<button class="btn sec" data-auto>${t('Otomatiğe dön')}</button><button class="btn sec" data-close>${t('İptal')}</button><button class="btn" data-save>${t('Kaydet')}</button>`,
@@ -283,7 +290,7 @@ export function openTaxClassModal(symbol, current = {}) {
   const syncSub = () => { $('[data-sub]', m.el).hidden = f.cls.value !== 'other_fund'; };
   f.cls.onchange = syncSub; syncSub();
   const send = async (body) => { try { await api(`/symbols/${encodeURIComponent(symbol)}/tax`, { method: 'POST', body }); toast(t('Kaydedildi'), 'ok'); m.close(); } catch (e) { toast(tx(e.message), 'err'); } };
-  $('[data-save]', m.el).onclick = () => send({ taxClass: f.cls.value, subtype: f.cls.value === 'other_fund' ? f.sub.value : null });
+  $('[data-save]', m.el).onclick = () => (!f.cls.value ? toast(t('Önce vergi sınıfını seçin'), 'err') : send({ taxClass: f.cls.value, subtype: f.cls.value === 'other_fund' ? f.sub.value : null }));
   $('[data-auto]', m.el).onclick = () => send({ taxClass: null });
 }
 
@@ -694,11 +701,11 @@ export async function openTxModal(init = {}) {
     body: `<form id="txForm" class="form-grid">
       <div class="field"><label>${t('İşlem türü')}</label><select name="type">${Object.entries(T).map(([k, l]) => `<option value="${k}" ${v.type === k ? 'selected' : ''}>${esc(tx(l))}</option>`).join('')}</select></div>
       <div class="field"><label>${t('Tarih')}</label><input type="date" name="date" value="${esc(v.date)}" max="${today()}" required>${v.date_source === 'varsayılan' ? `<div class="dim" style="font-size:10.5px">${t('Bu tarih varsayıldı. Kaydettiğinizde doğrulanmış sayılır.')}</div>` : ''}</div>
-      <div class="field" data-f="settle"><label>${t('Fonun valörü')}</label><select name="settle_days">${v.settle_date ? `<option value="keep" selected>${t('Kayıtlı: {d} hesaba geçiş', { d: dateTR(v.settle_date) })}</option>` : ''}<option value="0" ${!v.settle_date ? 'selected' : ''}>${t('T+0 · bugün hesapta')}</option><option value="1">${t('T+1 · 1 iş günü sonra')}</option><option value="2">${t('T+2 · 2 iş günü sonra')}</option><option value="3">T+3</option><option value="4">T+4</option></select><div class="dim" style="font-size:10.5px" id="valorHint">${t('Bilmiyorsanız T+0 kalsın; sonradan düzenleyebilirsiniz.')}</div></div>
       <div class="field" data-f="symbol"><label id="symLbl">${t('Sembol')}</label><input name="symbol" value="${esc(v.symbol || '')}" placeholder="${esc(t('THYAO, AAPL.US, GRAM, fon kodu…'))}" autocomplete="off"></div>
       <div class="field" data-f="asset"><label>${t('Varlık sınıfı')}</label><select name="asset_type"><option value="">${t('Otomatik')}</option>${Object.entries(A).map(([k, l]) => `<option value="${k}" ${v.asset_type === k ? 'selected' : ''}>${esc(tx(l))}</option>`).join('')}</select></div>
       <div class="field" data-f="qty"><label id="qtyLbl">${t('Miktar')}</label><input type="number" step="any" name="quantity" value="${v.quantity ?? ''}"></div>
       <div class="field" data-f="price"><label id="priceLbl">${t('Birim fiyat')}</label><input type="number" step="any" name="price" value="${v.price != null ? Math.round(v.price * 1e6) / 1e6 : ''}"></div>
+      <div class="field" data-f="settle"><label>${t('Fonun valörü')}</label><select name="settle_days">${v.settle_date ? `<option value="keep" selected>${t('Kayıtlı: {d} hesaba geçiş', { d: dateTR(v.settle_date) })}</option>` : ''}<option value="0" ${!v.settle_date ? 'selected' : ''}>${t('T+0 · aynı gün')}</option><option value="1">${t('T+1 · 1 iş günü')}</option><option value="2">${t('T+2 · 2 iş günü')}</option><option value="3">T+3</option><option value="4">T+4</option></select><div class="dim" style="font-size:10.5px" id="valorHint">${t('Bilmiyorsanız T+0 kalsın; sonradan düzenleyebilirsiniz.')}</div></div>
       <div class="field" data-f="fee"><label id="feeLbl">${t('Komisyon')}</label><input type="number" step="any" name="fee" value="${v.fee ?? 0}"></div>
       <div class="field" data-f="tax"><label>${t('Stopaj')}</label><input type="number" step="any" name="tax" value="${v.tax ?? 0}"></div>
       <div class="field" data-f="other"><label>${t('BSMV / diğer ücret')}</label><input type="number" step="any" name="other_fee" value="${v.other_fee ?? 0}"></div>

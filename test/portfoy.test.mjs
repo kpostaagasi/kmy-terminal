@@ -147,6 +147,12 @@ check('valör T+0: hesaba geçiş tarihi yok (bugün hesapta)', pf.validateTx({ 
 check('valör T+1: resmî tatil atlanır (18.05 alım → 20.05, 19 Mayıs tatil)', pf.validateTx({ date: '2026-05-18', type: 'BUY', symbol: 'TTE', quantity: 1, price: 1, settle_days: 1 }).settle_date === '2026-05-20', true);
 let settleErr = false; try { pf.validateTx({ date: '2026-06-10', type: 'BUY', symbol: 'TTE', quantity: 1, price: 1, settle_date: '2026-06-01' }); } catch { settleErr = true; }
 check('validateTx: valör işlem tarihinden önce olamaz', settleErr, true);
+// Eski tek oranlı ayar: bildirim çıkar, onaylanınca bir daha çıkmaz (K24)
+db.prepare("INSERT OR REPLACE INTO settings(key, value) VALUES('sellTaxRate', '0.12')").run();
+pf.setSymbolTaxClass('TUPRS', 'mkyo_share');
+check('eski stopaj ayarı bildirimi çıkar', (await pf.summary()).audit.some((a) => a.code === 'tax_legacy_setting'), true);
+pf.clearLegacySellTax();
+check('bildirim onaylanınca kalkar', (await pf.summary()).audit.some((a) => a.code === 'tax_legacy_setting'), false);
 pf.setSymbolTaxClass('TUPRS', null);
 pf.setSymbolTaxClass('TTE', null);
 check('Toplam satışa çevir = Σ net', t.sellNet, sellable.reduce((a, h) => a + h.sellNet, 0), 0.01);

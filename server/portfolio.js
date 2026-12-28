@@ -648,7 +648,7 @@ export async function summary() {
   const pending = txs.filter((x) => x.type === 'BUY' && x.settle_date && x.settle_date > todayIso);
   if (pending.length) addAudit({ code: 'pending_settlement', severity: 'bilgi', title: 'Valör bekleyen alım', detail: pending.map((x) => `${x.symbol}: ${x.settle_date} tarihinde hesaba geçecek`).join(', '), action: 'İşlem tarihini düzenle' });
   const legacyRate = legacySellTaxRate();
-  if (legacyRate != null) addAudit({ code: 'tax_legacy_setting', severity: 'bilgi', title: 'Tek oranlı satış stopajı ayarı kaldırıldı', detail: `Ayarlarda %${(legacyRate * 100).toLocaleString('tr-TR')} girilmişti. Stopaj artık varlık türüne ve alış tarihine göre, kazanç üzerinden tahmin ediliyor (GİB geçici 67 rehberi).`, action: 'Bilgi' });
+  if (legacyRate != null) addAudit({ code: 'tax_legacy_setting', severity: 'bilgi', title: 'Tek oranlı satış stopajı ayarı kaldırıldı', detail: `Ayarlarda %${(legacyRate * 100).toLocaleString('tr-TR')} girilmişti. Stopaj artık varlık türüne ve alış tarihine göre, kazanç üzerinden tahmin ediliyor (GİB geçici 67 rehberi).`, action: 'Anladım, gizle' });
   audit.sort((a, b) => SEV[a.severity] - SEV[b.severity]);
   const warnings = W;
 
@@ -1346,6 +1346,12 @@ export function setSymbolTaxClass(symbol, taxClass, subtype = null) {
   if (subtype != null && !['reduced', 'excluded'].includes(subtype)) throw new Error(`Geçersiz alt tür: ${subtype}`);
   db.prepare(`INSERT INTO symbols(symbol, tax_class, tax_subtype) VALUES(?,?,?)
     ON CONFLICT(symbol) DO UPDATE SET tax_class = excluded.tax_class, tax_subtype = excluded.tax_subtype`).run(s, taxClass ?? null, taxClass ? subtype : null);
+  invalidate();
+}
+
+/** Kaldırılan tek oranlı stopaj ayarının bildirimi okundu: eski kayıt silinir, bildirim bir daha çıkmaz (K24). */
+export function clearLegacySellTax() {
+  db.prepare("DELETE FROM settings WHERE key = 'sellTaxRate'").run();
   invalidate();
 }
 
