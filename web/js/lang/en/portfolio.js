@@ -522,6 +522,12 @@ export default {
   'İşlem güncellendi': 'Transaction updated',
   'İşlem eklendi': 'Transaction added',
   // ── Vergi (tahmini stopaj, server/tax) ──
+  'Fonun valörü': 'Fund settlement',
+  'Kayıtlı: {d} hesaba geçiş': 'Saved: settles {d}',
+  'T+0 · bugün hesapta': 'T+0 · in your account today',
+  'T+1 · 1 iş günü sonra': 'T+1 · 1 business day later',
+  'T+2 · 2 iş günü sonra': 'T+2 · 2 business days later',
+  'Bilmiyorsanız T+0 kalsın; sonradan düzenleyebilirsiniz.': "If you don't know, leave it at T+0; you can edit it later.",
   'Tüm pozisyonlar bugünkü fiyattan satılırsa eline geçecek tutar (tahmini stopaj sonrası). Stopaj kazanç üzerinden, ilk alınan ilk satılır (FIFO) yöntemiyle ve GİB kurallarına göre tahmin edilir.': 'What you would receive if every position were sold at today\'s price (after estimated withholding tax). Tax is estimated on gains, first in first out (FIFO), under Turkish Revenue Administration (GİB) rules.',
   'tahmini stopaj {n}': 'estimated withholding tax {n}',
   'Vergi bilgileri genel niteliktedir, hata içerebilir ve vergi danışmanlığı değildir.': 'Tax information is general, may contain errors and is not tax advice.',
@@ -562,9 +568,4 @@ export default {
   'valör {d}': 'settles {d}',
   'Varlık türüne ve alış tarihine göre otomatik tahmin edilir (GİB geçici 67 rehberi). Varlık satırındaki “Vergi” düğmesiyle sınıf değiştirilebilir.': 'Estimated automatically from the asset type and purchase date (GİB provisional article 67 guide). Use the “Tax” button on a holding to change its class.',
   'Bu tarih varsayıldı. Kaydettiğinizde doğrulanmış sayılır.': 'This date was assumed. Saving will mark it as confirmed.',
-  'Fon hesabınıza geçti mi?': 'Has the fund reached your account?',
-  'Hesaba geçti (işlem günü)': 'Yes, on the trade date',
-  'Valör bekliyor': 'Awaiting settlement',
-  'Hesaba geçiş (valör) tarihi': 'Settlement date',
-  'Valör tarihini girin': 'Enter the settlement date',
 };

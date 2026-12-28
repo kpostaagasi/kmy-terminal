@@ -4,7 +4,7 @@
 // Toplam K/Z ayrışımı (nakit takibi açıkken):
 //   Toplam değer − Net yatırılan = Açık poz. K/Z + Gerçekleşen K/Z + Temettü + Faiz − Masraf + Kur farkı (gerçekleşen + açık)
 import { db, tx, getSettings } from './db.js';
-import { getQuotes, getHistory, getDividends, normalize, sectorOf, currencyOf, SPECIAL, priceOnDate, isBist, isFund } from './market.js';
+import { getQuotes, getHistory, getDividends, normalize, sectorOf, currencyOf, SPECIAL, priceOnDate, isBist, isFund, addBusinessDays } from './market.js';
 import { fundTaxInfo } from './funds.js';
 import { loadRules, isStale } from './tax/rules.js';
 import { classify, TAX_CLASSES } from './tax/classify.js';
@@ -160,10 +160,15 @@ export function validateTx(t) {
     if (!(to_amount > 0)) throw new Error('Hedef tutar pozitif olmalı');
   }
   // Tarih kaynağı: kullanıcı tarihi değiştirmeden kaydettiyse 'varsayılan' (eklendiği gün alındı sayılır);
-  // sonradan düzenlenip kaydedilen işlemde işaret kalkar. Valör: yalnız alışta, işlem tarihinden önce olamaz.
+  // sonradan düzenlenip kaydedilen işlemde işaret kalkar. Valör: yalnız alışta. Varsayılan T+0 (işlem günü
+  // hesapta); kullanıcı T+1, T+2… seçerse hesaba geçiş günü iş günü sayılarak bulunur. Doğrudan tarih de verilebilir.
   const date_source = t.date_source === 'varsayılan' ? 'varsayılan' : null;
   let settle_date = null;
-  if (t.settle_date && type === 'BUY') {
+  if (t.settle_days != null && t.settle_days !== '' && type === 'BUY') {
+    const n = Number(t.settle_days);
+    if (!Number.isInteger(n) || n < 0 || n > 10) throw new Error('Valör T+0 ile T+10 arasında olmalı');
+    settle_date = n > 0 ? addBusinessDays(t.date, n) : null;
+  } else if (t.settle_date && type === 'BUY') {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(t.settle_date)) throw new Error('Valör tarihi YYYY-AA-GG biçiminde olmalı');
     if (t.settle_date < t.date) throw new Error('Valör tarihi işlem tarihinden önce olamaz');
     settle_date = t.settle_date;

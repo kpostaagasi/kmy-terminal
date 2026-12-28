@@ -411,6 +411,7 @@ const EN = {
   'Geçersiz kullanıcı sınıfı': 'Invalid user class',
   'Valör tarihi YYYY-AA-GG biçiminde olmalı': 'Settlement date must be YYYY-MM-DD',
   'Valör tarihi işlem tarihinden önce olamaz': 'Settlement date cannot be before the trade date',
+  'Valör T+0 ile T+10 arasında olmalı': 'Settlement must be between T+0 and T+10',
 };
 
 export default EN;

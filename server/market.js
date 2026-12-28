@@ -68,6 +68,18 @@ export function holidayOf(isoDate) {
   return DATED_HOLIDAYS[isoDate] || FIXED_HOLIDAYS[isoDate.slice(5)] || null;
 }
 
+/** İş günü ekler (hafta sonu ve resmî tatiller atlanır): valör hesabı için T+n. n = 0 → aynı gün. */
+export function addBusinessDays(isoDate, n) {
+  const d = new Date(`${isoDate}T12:00:00Z`);
+  let left = Math.max(0, Math.floor(n));
+  while (left > 0) {
+    d.setUTCDate(d.getUTCDate() + 1);
+    const iso = d.toISOString().slice(0, 10), wd = d.getUTCDay();
+    if (wd !== 0 && wd !== 6 && !holidayOf(iso)) left--;
+  }
+  return d.toISOString().slice(0, 10);
+}
+
 export function marketStatus(now = new Date()) {
   const t = istanbulParts(now);
   if (t.weekday === 'Sat' || t.weekday === 'Sun') return { open: false, label: 'Hafta sonu kapalı' };

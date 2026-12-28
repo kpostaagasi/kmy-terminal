@@ -142,6 +142,9 @@ const vt = pf.validateTx({ date: '2026-06-10', type: 'BUY', symbol: 'TTE', asset
 check('validateTx: varsayılan tarih işareti korunur', vt.date_source === 'varsayılan', true);
 check('validateTx: valör tarihi korunur', vt.settle_date === '2026-06-12', true);
 check('validateTx: bilinmeyen tarih kaynağı yok sayılır', pf.validateTx({ date: '2026-06-10', type: 'BUY', symbol: 'TTE', quantity: 1, price: 1, date_source: 'x' }).date_source === null, true);
+check('valör T+2: cuma alımı salı hesapta (hafta sonu atlanır)', pf.validateTx({ date: '2026-06-12', type: 'BUY', symbol: 'TTE', quantity: 1, price: 1, settle_days: 2 }).settle_date === '2026-06-16', true);
+check('valör T+0: hesaba geçiş tarihi yok (bugün hesapta)', pf.validateTx({ date: '2026-06-12', type: 'BUY', symbol: 'TTE', quantity: 1, price: 1, settle_days: 0 }).settle_date === null, true);
+check('valör T+1: resmî tatil atlanır (18.05 alım → 20.05, 19 Mayıs tatil)', pf.validateTx({ date: '2026-05-18', type: 'BUY', symbol: 'TTE', quantity: 1, price: 1, settle_days: 1 }).settle_date === '2026-05-20', true);
 let settleErr = false; try { pf.validateTx({ date: '2026-06-10', type: 'BUY', symbol: 'TTE', quantity: 1, price: 1, settle_date: '2026-06-01' }); } catch { settleErr = true; }
 check('validateTx: valör işlem tarihinden önce olamaz', settleErr, true);
 pf.setSymbolTaxClass('TUPRS', null);

@@ -694,8 +694,7 @@ export async function openTxModal(init = {}) {
     body: `<form id="txForm" class="form-grid">
       <div class="field"><label>${t('İşlem türü')}</label><select name="type">${Object.entries(T).map(([k, l]) => `<option value="${k}" ${v.type === k ? 'selected' : ''}>${esc(tx(l))}</option>`).join('')}</select></div>
       <div class="field"><label>${t('Tarih')}</label><input type="date" name="date" value="${esc(v.date)}" max="${today()}" required>${v.date_source === 'varsayılan' ? `<div class="dim" style="font-size:10.5px">${t('Bu tarih varsayıldı. Kaydettiğinizde doğrulanmış sayılır.')}</div>` : ''}</div>
-      <div class="field" data-f="settle"><label>${t('Fon hesabınıza geçti mi?')}</label><select name="settle_state"><option value="now" ${!v.settle_date ? 'selected' : ''}>${t('Hesaba geçti (işlem günü)')}</option><option value="later" ${v.settle_date ? 'selected' : ''}>${t('Valör bekliyor')}</option></select></div>
-      <div class="field" data-f="settleDate"><label>${t('Hesaba geçiş (valör) tarihi')}</label><input type="date" name="settle_date" value="${esc(v.settle_date || '')}"></div>
+      <div class="field" data-f="settle"><label>${t('Fonun valörü')}</label><select name="settle_days">${v.settle_date ? `<option value="keep" selected>${t('Kayıtlı: {d} hesaba geçiş', { d: dateTR(v.settle_date) })}</option>` : ''}<option value="0" ${!v.settle_date ? 'selected' : ''}>${t('T+0 · bugün hesapta')}</option><option value="1">${t('T+1 · 1 iş günü sonra')}</option><option value="2">${t('T+2 · 2 iş günü sonra')}</option><option value="3">T+3</option><option value="4">T+4</option></select><div class="dim" style="font-size:10.5px">${t('Bilmiyorsanız T+0 kalsın; sonradan düzenleyebilirsiniz.')}</div></div>
       <div class="field" data-f="symbol"><label id="symLbl">${t('Sembol')}</label><input name="symbol" value="${esc(v.symbol || '')}" placeholder="${esc(t('THYAO, AAPL.US, GRAM, fon kodu…'))}" autocomplete="off"></div>
       <div class="field" data-f="asset"><label>${t('Varlık sınıfı')}</label><select name="asset_type"><option value="">${t('Otomatik')}</option>${Object.entries(A).map(([k, l]) => `<option value="${k}" ${v.asset_type === k ? 'selected' : ''}>${esc(tx(l))}</option>`).join('')}</select></div>
       <div class="field" data-f="qty"><label id="qtyLbl">${t('Miktar')}</label><input type="number" step="any" name="quantity" value="${v.quantity ?? ''}"></div>
@@ -750,7 +749,7 @@ export async function openTxModal(init = {}) {
     show('toCur', ty === 'FX_CONVERT'); show('toAmt', ty === 'FX_CONVERT'); show('toPlat', ty === 'TRANSFER');
     // Valör sorusu yalnız fon alışında (K21): cevap verilmezse işlem günü hesaba geçmiş sayılır
     const fundBuy = ty === 'BUY' && (f.asset_type.value === 'fund' || (!f.asset_type.value && /^[A-Z0-9]{3}$/i.test(f.symbol.value.trim())));
-    show('settle', fundBuy); show('settleDate', fundBuy && f.settle_state.value === 'later');
+    show('settle', fundBuy);
     $('#symLbl', f).textContent = ty === 'TRANSFER' ? t('Sembol (nakit için boş bırakın)') : ty === 'INTEREST' ? t('Sembol (isteğe bağlı)') : t('Sembol');
     $('#qtyLbl', f).textContent = ty === 'SPLIT' ? t('Bölünme oranı') : t('Miktar (adet)');
     $('#priceLbl', f).textContent = amount || (ty === 'TRANSFER' && !f.symbol.value) ? (ty === 'DIVIDEND' ? t('Brüt tutar') : ty === 'FX_CONVERT' ? t('Kaynak tutar') : t('Tutar')) : ty === 'STAKING' ? t('Birim değer (isteğe bağlı)') : t('Birim fiyat');
@@ -788,10 +787,9 @@ export async function openTxModal(init = {}) {
   f.date.addEventListener('input', () => { dateTouched = true; });
   $('#txSave', m.el).onclick = async () => {
     const o = Object.fromEntries(new FormData(f));
-    const settleLater = o.settle_state === 'later' && !$('[data-f=settle]', f).hidden;
-    if (!settleLater) delete o.settle_date;
-    else if (!o.settle_date) { toast(t('Valör tarihini girin'), 'err'); return; }
-    delete o.settle_state;
+    // Valör: yalnız fon alışında sorulur; "keep" kayıtlı hesaba geçiş tarihini korur
+    if ($('[data-f=settle]', f).hidden) delete o.settle_days;
+    else if (o.settle_days === 'keep') { delete o.settle_days; o.settle_date = v.settle_date; }
     if (!editing && !dateTouched && o.type === 'BUY' && !$('[data-f=settle]', f).hidden && o.date === today()) o.date_source = 'varsayılan';
     for (const k of ['quantity', 'price', 'fee', 'tax', 'other_fee', 'fx_rate', 'to_amount']) o[k] = o[k] === '' || o[k] == null ? undefined : Number(o[k]);
     for (const k of ['currency', 'asset_type', 'to_currency', 'to_platform', 'symbol', 'platform', 'strategy']) if (!o[k]) delete o[k];
