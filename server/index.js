@@ -29,6 +29,8 @@ import * as signalWatch from './signal-watch.js';
 import * as calendarSource from './takvim-kaynak.js';
 import * as macroSource from './makro-kaynak.js';
 import * as finance from './finans-db.js';
+import * as paper from './sanal-db.js';
+import * as thesis from './tez.js';
 import * as dataHealth from './denetim.js';
 import * as backtest from './backtest-run.js';
 import * as rebalance from './dengeleme-kaynak.js';
@@ -344,6 +346,17 @@ route('POST', '/api/portfolio/reset', async ({ body }) => {
   if (body.confirm !== 'SIFIRLA') throw new Error('Onay metni hatalı');
   pf.resetPortfolio(); broadcast({ t: 'portfolio.changed' }); return { ok: true };
 });
+
+// Sanal portföy ve Tez Kartı
+route('GET', '/api/paper', async () => paper.overview());
+route('POST', '/api/paper/start', async ({ body }) => paper.start(body));
+route('POST', '/api/paper/trades', async ({ body }) => paper.trade(body));
+route('POST', '/api/paper/reset', async ({ body }) => { if (body.confirm !== 'SIFIRLA') throw new Error('Onay metni hatalı'); return paper.reset(); });
+route('GET', '/api/theses', async () => thesis.list());
+route('POST', '/api/theses', async ({ body }) => thesis.save(body));
+route('PUT', '/api/theses/:id', async ({ p, body }) => thesis.save(body, Number(p.id)));
+route('POST', '/api/theses/:id/close', async ({ p, body }) => thesis.close(Number(p.id), body));
+route('DELETE', '/api/theses/:id', async ({ p }) => thesis.remove(Number(p.id)));
 
 // Finansal Durum (Ayarlar'dan gizlenebilir)
 const financeToggle = (st) => { broadcast({ t: 'settings', settings: st }); return { enabled: st.financeModule }; };

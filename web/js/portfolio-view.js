@@ -5,9 +5,11 @@ import { SPK_NOTE } from './notes.js';
 import { t, tx, lang, locale } from './i18n.js';
 import { renderRebalance } from './rebalance-view.js';
 import { lookthroughHtml } from './fund-view.js';
+import { renderPaper } from './paper-view.js';
+import { renderThesis } from './thesis-view.js';
 
 const root = $('#view-portfolio');
-const TABS = [['ozet', t('Özet')], ['varliklar', t('Varlıklar')], ['pozisyonlar', t('Pozisyonlar ve nakit')], ['islemler', t('İşlemler')], ['dagilim', t('Dağılım')], ['dengeleme', t('Dengeleme')], ['temettu', t('Temettü')], ['risk', t('Risk')], ['aktar', t('İçe aktar')], ['ayarlar', t('Ayarlar')]];
+const TABS = [['ozet', t('Özet')], ['varliklar', t('Varlıklar')], ['pozisyonlar', t('Pozisyonlar ve nakit')], ['islemler', t('İşlemler')], ['dagilim', t('Dağılım')], ['dengeleme', t('Dengeleme')], ['temettu', t('Temettü')], ['risk', t('Risk')], ['tez', t('Tez Kartı')], ['sanal', t('Sanal portföy')], ['aktar', t('İçe aktar')], ['ayarlar', t('Ayarlar')]];
 let tab = localGet('pfTab', 'ozet');
 let data = null;
 let sortKey = localGet('pfSort', 'value'), sortDir = -1;
@@ -40,7 +42,7 @@ function render() {
   if (!TABS.some(([k]) => k === tab)) tab = 'ozet'; // kaldırılmış sekme adı saklı kalmış olabilir
   $$('.subtabs [data-t]', root).forEach((b) => b.classList.toggle('active', b.dataset.t === tab));
   const scroll = root.scrollTop;
-  const fn = { ozet: renderSummary, varliklar: renderHoldings, pozisyonlar: renderPositions, islemler: renderTx, dagilim: renderDist, temettu: renderDiv, dengeleme: () => renderRebalance(body, () => tab === 'dengeleme'), risk: renderRisk, aktar: renderImport, ayarlar: renderSettings }[tab];
+  const fn = { ozet: renderSummary, varliklar: renderHoldings, pozisyonlar: renderPositions, islemler: renderTx, dagilim: renderDist, temettu: renderDiv, dengeleme: () => renderRebalance(body, () => tab === 'dengeleme'), risk: renderRisk, tez: () => renderThesis(body, () => tab === 'tez'), sanal: () => renderPaper(body, () => tab === 'sanal'), aktar: renderImport, ayarlar: renderSettings }[tab];
   Promise.resolve(fn()).then(() => { root.scrollTop = scroll; });
 }
 

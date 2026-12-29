@@ -45,6 +45,11 @@
 - KAP paneli fonları da gösterir (fon kodu seçilince; aylık Portföy Dağılım Raporu dahil). Fon kartından raporu asistana okutma ve ortak hisseleri sordurma: mesaj hazır yazılır, kullanıcı gönderir.
 - Terminal › KARŞ: fonlar yan yana (getiri, içerik, ücret, risk, büyüklük, para girişi).
 
+### Eklenen (sanal portföy ve Tez Kartı)
+- Portföy › Sanal portföy: gerçek para olmadan, kmy'nin gördüğü son fiyatla alım satım; BIST 100, gram altın ve dolarla karşılaştırma. Ayrı tablolarda durur, gerçek portföyü etkilemez.
+- Portföy › Tez Kartı: alış nedeni, fikri değiştirecek koşul, isteğe bağlı fiyat alarmı ve gözden geçirme günü, sonuç ve öğrenilen. "Bu fikir nasıl çöker?" sorusu asistana hazır yazılır.
+- İkisi de yedeğe dahildir; bunları içermeyen eski yedek mevcut kayıtları silmez.
+
 ### Düzeltilen (asistan)
 - Sohbette izin verilen yazma araçları (işlem ekleme dahil) ikinci bir izin kapısında reddediliyordu.
 

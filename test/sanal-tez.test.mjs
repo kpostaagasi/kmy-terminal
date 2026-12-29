@@ -1,0 +1,67 @@
+// Sanal portföy (sanal.js, sanal-db.js) ve Tez Kartı (tez.js). Geçici veritabanı; ağ kapalı.
+import fs from 'node:fs';
+import https from 'node:https';
+import os from 'node:os';
+import path from 'node:path';
+
+process.env.BORSA_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'kmy-sanal-'));
+globalThis.fetch = async () => { throw new Error('ağ yok'); };
+https.get = () => { throw new Error('ağ yok'); }; // gram altın ve döviz fetch yerine https.get ile gelir
+const { replay, valuePaper, roundQty } = await import('../server/sanal.js');
+const { db, backupTables, restoreBackup } = await import('../server/db.js');
+for (const m of ['scheduler', 'signal-watch', 'denetim', 'backtest-run', 'dengeleme-kaynak']) await import(`../server/${m}.js`);
+const paper = await import('../server/sanal-db.js');
+const tez = await import('../server/tez.js');
+
+let pass = 0, fail = 0;
+function assert(name, cond, detail = '') { cond ? pass++ : fail++; console.log(`${cond ? 'OK  ' : 'FAIL'} ${name}${detail ? `: ${detail}` : ''}`); }
+const near = (a, b, t = 1e-6) => a != null && Math.abs(a - b) <= t;
+const err = async (fn) => { try { await fn(); return ''; } catch (e) { return e.message; } };
+const T = (date, side, qty, price, fee = 0, symbol = 'X', fx = 1) => ({ date, side, qty, price, fee, symbol, fx });
+
+assert('adet: hisse aşağı yuvarlanır, altın kesirli', roundQty(10.99, true) === 10 && roundQty(0.12345678, false) === 0.123456);
+// 10.000 nakit; 100 × 50 + 10 komisyon → 4.990; 40 × 60 − 5 satış → 7.385; maliyetin %40'ı 2.004 → gerçekleşen 391
+const r = replay(10000, [T('2026-01-05', 'BUY', 100, 50, 10), T('2026-02-05', 'SELL', 40, 60, 5)]);
+assert('nakit 7.385, gerçekleşen 391, kalan maliyet 3.006', near(r.cash, 7385) && near(r.realized, 391) && near(r.positions[0].cost, 3006) && r.fees === 15);
+const v = valuePaper(10000, r, { X: { price: 70, fx: 1 } });
+assert('değer 60 × 70 + 7.385 = 11.585; kâr %15,85', near(v.total, 11585) && near(v.pnlPct, 15.85));
+assert('fiyatsız varlık maliyetiyle, işaretli', valuePaper(10000, r, {}).positions[0].priced === false && near(valuePaper(10000, r, {}).total, 7385 + 3006));
+// 2'ye bölünme: 100 → 200 pay; bugünkü pay başına 1 TL temettü bölünmeden ÖNCE → o gün pay başına 2 TL: 100 × 2 × 0,85 = 170
+const s = replay(10000, [T('2026-01-05', 'BUY', 100, 50)], { X: { splits: [{ date: '2026-03-01', ratio: 2 }], dividends: [{ date: '2026-02-01', amount: 1 }, { date: '2026-04-01', amount: 1 }] } });
+assert('bölünme ve net temettü (170 + 170)', s.positions[0].qty === 200 && near(s.positions[0].cost, 5000) && near(s.dividends, 340));
+assert('hak kullanım gününde alan temettü almaz', replay(10000, [T('2026-02-01', 'BUY', 10, 50)], { X: { dividends: [{ date: '2026-02-01', amount: 1 }] } }).dividends === 0);
+assert('tümü satılınca pozisyon kalmaz', replay(1000, [T('2026-01-01', 'BUY', 3, 10, 0, 'USD1', 40), T('2026-01-02', 'SELL', 3, 11, 0, 'USD1', 40)]).positions.length === 0 && near(replay(1200, [T('2026-01-01', 'BUY', 3, 10, 0, 'A', 40), T('2026-01-02', 'SELL', 3, 11, 0, 'A', 40)]).realized, 120));
+
+// ── Veri katmanı ──
+assert('başlamadan boş; işlem yapılamaz', (await paper.overview()).account === null && /başlat/.test(await err(() => paper.trade({ symbol: 'GRAM', side: 'BUY', qty: 1 }))));
+const o = await paper.start({ cash: 50000, commission: 0.2 });
+assert('başlangıç', o.total === 50000 && o.pnl === 0 && /zaten/.test(await err(() => paper.start({ cash: 1000 }))));
+assert('fiyat yoksa işlem uydurulmaz', /Fiyat alınamadı/.test(await err(() => paper.trade({ symbol: 'GRAM', side: 'BUY', qty: 1 }))) && /alınıp satılamaz/.test(await err(() => paper.trade({ symbol: 'XU100', side: 'BUY', qty: 1 }))));
+db.prepare("INSERT INTO paper_trades(date, symbol, side, qty, price) VALUES('2026-12-01', 'GRAM', 'BUY', 2, 5000)").run();
+assert('gerçek portföyden ayrı', (await paper.overview()).cash === 40000 && db.prepare('SELECT COUNT(*) AS n FROM transactions').get().n === 0);
+
+// ── Tez Kartı ──
+const V = tez.validateThesis;
+assert('fikir ve değişme koşulu zorunlu', (await err(() => V({ breaks: 'x' }))) && (await err(() => V({ idea: 'x' }))) && (await err(() => V({ idea: 'x', breaks: 'y', break_price: -1 }))) && V({ idea: ' x ', breaks: 'y' }).idea === 'x');
+const x = { status: 'open', break_price: 100, review_date: '2026-12-29' };
+assert('uyarılar: seviye ve tarih', tez.flags(x, 99, '2026-12-29').join() === 'seviye,tarih' && tez.flags(x, 101, '2026-12-28').length === 0 && tez.flags({ ...x, status: 'closed' }, 1, '2027-01-01').length === 0 && tez.flags(x, null, '2026-01-01').length === 0);
+db.prepare("INSERT INTO theses(symbol, created, entry_price, idea, breaks) VALUES('THYAO', '2026-12-01', 300, 'fikir', 'koşul')").run();
+const id = db.prepare('SELECT id FROM theses').get().id, alerts = () => db.prepare('SELECT * FROM alerts').all();
+await tez.save({ idea: 'fikir 2', breaks: 'koşul', break_price: 250 }, id);
+assert('seviye alarm kurar', alerts().length === 1 && alerts()[0].op === 'below' && alerts()[0].value === 250);
+const aid = alerts()[0].id; await tez.save({ idea: 'fikir 3', breaks: 'koşul', break_price: 250 }, id);
+assert('metin düzenlenince alarm yeniden kurulmaz', alerts()[0].id === aid);
+assert('sonuç seçilmeden kapanmaz', /Sonucu seç/.test(await err(() => tez.close(id, {}))));
+const c = await tez.close(id, { result: 'kismen', lesson: 'ders' });
+assert('kapanınca alarm kalkar, özet güncellenir', alerts().length === 0 && c.stats.kismen === 1 && c.items[0].lesson === 'ders' && /değiştirilemez/.test(await err(() => tez.save({ idea: 'a', breaks: 'b' }, id))));
+
+// ── Yedek ──
+const dump = Object.fromEntries(backupTables().map((t) => [t, db.prepare(`SELECT * FROM ${t}`).all()]));
+const { paper_account: _a, paper_trades: _t, theses: _h, ...old } = dump;
+restoreBackup(old);
+assert('eski yedek yeni kayıtları silmez', (await paper.overview()).cash === 40000 && (await tez.list()).items.length === 1);
+paper.reset(); await tez.remove(id); restoreBackup(dump);
+assert('yedekten geri gelir', (await paper.overview()).cash === 40000 && (await tez.list()).items[0].result === 'kismen');
+
+console.log(`\n${pass} geçti, ${fail} başarısız`);
+process.exit(fail ? 1 : 0);

@@ -118,6 +118,11 @@ CREATE TABLE IF NOT EXISTS analyst_targets (
   UNIQUE(broker, symbol, report_date)
 );
 CREATE INDEX IF NOT EXISTS ix_targets_symbol ON analyst_targets(symbol, report_date DESC);
+-- Sanal portföy (server/sanal-db.js): gerçek işlemlerden tamamen ayrı
+CREATE TABLE IF NOT EXISTS paper_account (id INTEGER PRIMARY KEY CHECK (id = 1), cash REAL NOT NULL, commission REAL NOT NULL DEFAULT 0, started TEXT NOT NULL, bench TEXT);
+CREATE TABLE IF NOT EXISTS paper_trades (id INTEGER PRIMARY KEY AUTOINCREMENT, date TEXT NOT NULL, symbol TEXT NOT NULL, side TEXT NOT NULL, qty REAL NOT NULL, price REAL NOT NULL, currency TEXT NOT NULL DEFAULT 'TRY', fx REAL NOT NULL DEFAULT 1, fee REAL NOT NULL DEFAULT 0, price_time INTEGER, note TEXT);
+-- Tez Kartı (server/tez.js)
+CREATE TABLE IF NOT EXISTS theses (id INTEGER PRIMARY KEY AUTOINCREMENT, symbol TEXT NOT NULL, name TEXT, created TEXT NOT NULL, entry_price REAL, idea TEXT NOT NULL, evidence TEXT, breaks TEXT NOT NULL, break_price REAL, review_date TEXT, alert_id INTEGER, status TEXT NOT NULL DEFAULT 'open', result TEXT, lesson TEXT, closed TEXT, closed_price REAL);
 `);
 
 // Şema göçleri (eski veritabanları için)
@@ -299,15 +304,17 @@ CREATE TABLE IF NOT EXISTS fin_batches (id INTEGER PRIMARY KEY AUTOINCREMENT, na
 CREATE TABLE IF NOT EXISTS fin_transactions (id INTEGER PRIMARY KEY AUTOINCREMENT, date TEXT NOT NULL, description TEXT NOT NULL, amount REAL NOT NULL, kind TEXT NOT NULL, category TEXT, batch_id INTEGER, status TEXT NOT NULL DEFAULT 'ok');
 CREATE INDEX IF NOT EXISTS ix_fin_tx_date ON fin_transactions(date);`);
 }
-export const backupTables = () => [...BACKUP_TABLES, ...FIN_TABLES.filter((t) => db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(t))];
+// Eski yedeklerde olmayabilir: yoksa mevcut kayıtlara dokunulmaz
+export const EXTRA_TABLES = ['paper_account', 'paper_trades', 'theses'];
+export const backupTables = () => [...BACKUP_TABLES, ...EXTRA_TABLES, ...FIN_TABLES.filter((t) => db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(t))];
 
 export function restoreBackup(tables) {
   if (!tables || typeof tables !== 'object' || Array.isArray(tables)) throw new Error('Geçersiz yedek dosyası');
-  const unknown = Object.keys(tables).filter((k) => !BACKUP_TABLES.includes(k) && !FIN_TABLES.includes(k));
+  const unknown = Object.keys(tables).filter((k) => !BACKUP_TABLES.includes(k) && !EXTRA_TABLES.includes(k) && !FIN_TABLES.includes(k));
   if (unknown.length) throw new Error(`Yedek dosyasında bilinmeyen tablo: ${unknown.join(', ')}`);
   // Yedekte finansal veri yoksa mevcut finansal kayıtlara dokunulmaz
   const fin = FIN_TABLES.filter((t) => t in tables);
-  const list = [...BACKUP_TABLES, ...fin];
+  const list = [...BACKUP_TABLES, ...EXTRA_TABLES.filter((t) => t in tables), ...fin];
   tx(() => {
     if (fin.length) createFinanceTables();
     for (const t of [...list].reverse()) db.exec(`DELETE FROM ${t}`);
@@ -323,6 +330,8 @@ export function restoreBackup(tables) {
         db.prepare(`INSERT INTO ${t}(${cols.join(',')}) VALUES(${cols.map(() => '?').join(',')})`).run(...cols.map((c) => row[c]));
       }
     }
+    // Alarmlar yedeğe girmez; eski numara başka bir alarmı göstermesin
+    if ('theses' in tables) db.exec('UPDATE theses SET alert_id = NULL');
   });
   return { ok: true };
 }

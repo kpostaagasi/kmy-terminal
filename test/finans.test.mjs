@@ -46,7 +46,7 @@ assert('geçersiz değerler reddedilir', throws(() => VALIDATE.income({ name: ''
 
 // ── Sekme ve tablolar ──
 const exists = () => FIN_TABLES.filter((t) => db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(t)).length;
-assert('varsayılan görünür; ilk kayda kadar tablo oluşmaz, yedekte yok', getSettings().financeModule === true && fin.overview().income.length === 0 && exists() === 0 && backupTables().length === BACKUP_TABLES.length);
+assert('varsayılan görünür; ilk kayda kadar tablo oluşmaz, yedekte yok', getSettings().financeModule === true && fin.overview().income.length === 0 && exists() === 0 && !backupTables().some((t) => FIN_TABLES.includes(t)) && BACKUP_TABLES.every((t) => backupTables().includes(t)));
 fin.disable();
 assert('gizliyken erişim yok', throws(() => fin.overview()) && throws(() => fin.save('income', { name: 'a', amount: 1 })) && throws(() => fin.importStatement({ rows: [{}] })));
 fin.enable();
