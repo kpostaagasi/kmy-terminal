@@ -176,6 +176,8 @@ export const DEFAULT_SETTINGS = {
   // Açılışta GitHub'daki son sürümü kontrol edip yeni sürüm varsa haber verir (server/guncelleme.js); hiçbir şey indirmez
   updateCheck: true,
   rebalanceRate: null,
+  // Finansal Durum modülü (gelir, gider, borç): isteğe bağlı, varsayılan kapalı (server/finans-db.js)
+  financeModule: false,
   signalTypes: ['golden', 'death', 'high52', 'low52', 'sma200_up', 'sma200_dn'],
 };
 
@@ -283,13 +285,28 @@ export function tx(fn) {
 // Sütun adları doğrudan SQL'e gömülürse istemci `{"x); DROP TABLE ...;--":1}` ile tabloyu silebilir.
 export const BACKUP_TABLES = ['settings', 'watchlist', 'symbols', 'platforms', 'strategies', 'transactions', 'snapshots', 'schedules', 'rebalance_targets', 'signal_state', 'signal_meta', 'signal_log', 'backtest_result', 'data_health'];
 
+// Finansal Durum tabloları yalnız modül açılınca oluşur; yedeğe de yalnız varsa girer
+export const FIN_TABLES = ['fin_profile', 'fin_income_sources', 'fin_expenses', 'fin_debts'];
+export function createFinanceTables() {
+  db.exec(`
+CREATE TABLE IF NOT EXISTS fin_profile (id INTEGER PRIMARY KEY CHECK (id = 1), emergency_target REAL NOT NULL DEFAULT 0, emergency_current REAL NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS fin_income_sources (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, amount REAL NOT NULL, day INTEGER, regular INTEGER NOT NULL DEFAULT 1);
+CREATE TABLE IF NOT EXISTS fin_expenses (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, amount REAL NOT NULL, day INTEGER);
+CREATE TABLE IF NOT EXISTS fin_debts (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, balance REAL NOT NULL, rate REAL NOT NULL DEFAULT 0, min_payment REAL NOT NULL DEFAULT 0, day INTEGER);`);
+}
+export const backupTables = () => [...BACKUP_TABLES, ...FIN_TABLES.filter((t) => db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(t))];
+
 export function restoreBackup(tables) {
   if (!tables || typeof tables !== 'object' || Array.isArray(tables)) throw new Error('Geçersiz yedek dosyası');
-  const unknown = Object.keys(tables).filter((k) => !BACKUP_TABLES.includes(k));
+  const unknown = Object.keys(tables).filter((k) => !BACKUP_TABLES.includes(k) && !FIN_TABLES.includes(k));
   if (unknown.length) throw new Error(`Yedek dosyasında bilinmeyen tablo: ${unknown.join(', ')}`);
+  // Yedekte finansal veri yoksa mevcut finansal kayıtlara dokunulmaz
+  const fin = FIN_TABLES.filter((t) => t in tables);
+  const list = [...BACKUP_TABLES, ...fin];
   tx(() => {
-    for (const t of [...BACKUP_TABLES].reverse()) db.exec(`DELETE FROM ${t}`);
-    for (const t of BACKUP_TABLES) {
+    if (fin.length) createFinanceTables();
+    for (const t of [...list].reverse()) db.exec(`DELETE FROM ${t}`);
+    for (const t of list) {
       const rows = tables[t] || [];
       if (!Array.isArray(rows)) throw new Error(`${t} tablosu satır listesi değil`);
       const valid = new Set(db.prepare(`PRAGMA table_info(${t})`).all().map((c) => c.name));

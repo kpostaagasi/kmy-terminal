@@ -12,7 +12,7 @@ import os from 'node:os';
 import { execFile, spawn } from 'node:child_process';
 import { WebSocketServer } from 'ws';
 import { findModuleFile, ROOT, WEB_DIR, DATA_DIR, WORKSPACE_DIR, REPORTS_DIR } from './paths.js';
-import { db, getSettings, putSettings, restoreBackup, BACKUP_TABLES, cacheStats, cacheClear } from './db.js';
+import { db, getSettings, putSettings, restoreBackup, backupTables, cacheStats, cacheClear } from './db.js';
 import * as market from './market.js';
 import * as kap from './kap.js';
 import * as pf from './portfolio.js';
@@ -28,6 +28,7 @@ import * as scheduler from './scheduler.js';
 import * as signalWatch from './signal-watch.js';
 import * as calendarSource from './takvim-kaynak.js';
 import * as macroSource from './makro-kaynak.js';
+import * as finance from './finans-db.js';
 import * as dataHealth from './denetim.js';
 import * as backtest from './backtest-run.js';
 import * as rebalance from './dengeleme-kaynak.js';
@@ -341,6 +342,19 @@ route('POST', '/api/portfolio/reset', async ({ body }) => {
   pf.resetPortfolio(); broadcast({ t: 'portfolio.changed' }); return { ok: true };
 });
 
+// Finansal Durum (isteğe bağlı modül)
+const financeToggle = (st) => { broadcast({ t: 'settings', settings: st }); return { enabled: st.financeModule }; };
+route('POST', '/api/finance/enable', async () => financeToggle(finance.enable()));
+route('POST', '/api/finance/disable', async ({ body }) => {
+  if (body?.wipe && body.confirm !== 'SIL') throw new Error('Onay metni hatalı');
+  return financeToggle(finance.disable({ wipe: !!body?.wipe }));
+});
+route('GET', '/api/finance', async () => finance.overview());
+route('PUT', '/api/finance/profile', async ({ body }) => finance.saveProfile(body));
+route('POST', '/api/finance/items/:kind', async ({ p, body }) => finance.save(p.kind, body));
+route('PUT', '/api/finance/items/:kind/:id', async ({ p, body }) => finance.save(p.kind, body, Number(p.id)));
+route('DELETE', '/api/finance/items/:kind/:id', async ({ p }) => finance.remove(p.kind, Number(p.id)));
+
 // Raporlar
 route('GET', '/api/reports', async () => store.listReports());
 route('PATCH', '/api/reports/meta', async ({ body }) => { const r = store.setReportMeta(String(body.name || ''), body); broadcast({ t: 'reports.changed' }); return r; });
@@ -393,7 +407,7 @@ route('GET', '/api/terminals', async () => term.list());
 route('GET', '/api/export/transactions.csv', async ({ res }) => { send(res, 200, pf.exportCsv(), { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="islemler.csv"' }); return undefined; });
 route('GET', '/api/export/backup.json', async ({ res }) => {
   const dump = {};
-  for (const t of BACKUP_TABLES) dump[t] = db.prepare(`SELECT * FROM ${t}`).all();
+  for (const t of backupTables()) dump[t] = db.prepare(`SELECT * FROM ${t}`).all();
   send(res, 200, JSON.stringify({ version: VERSION, exportedAt: new Date().toISOString(), tables: dump }, null, 1), { 'Content-Type': 'application/json', 'Content-Disposition': 'attachment; filename="kmy-terminal-yedek.json"' });
   return undefined;
 });

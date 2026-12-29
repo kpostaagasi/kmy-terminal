@@ -33,6 +33,10 @@
 - Risk sekmesi: stres testi. Hazır senaryolar (dolar +%20, BIST −%30, faiz +5 puan) ve değiştirilebilir yüzdeler (`GET /api/portfolio/stress`). Türü ya da betası belirlenemeyen varlık hesaplanmaz, ayrıca listelenir.
 - 1 yıldan kısa dönemde Sharpe, Sortino, Calmar ve alpha "kısa dönem, yanıltıcı olabilir" uyarısıyla gösterilir.
 
+### Eklenen (Finansal Durum)
+- Portföy › Finansal Durum: gelir, gider, borç ve acil fon elle girilir; aylık plan (asgari ödemeler → faizli borç → acil fon → yatırım), borcun biteceği ay ve "yatırıma ayrılabilir" tutar hesaplanır, tutar Dengeleme'ye ek nakit olarak aktarılır.
+- İsteğe bağlıdır ve varsayılan kapalıdır (Portföy › Ayarlar). Tablolar açılınca oluşur; kapatırken veriler korunur ya da tümüyle silinir. Yedeğe dahildir. Ajan aracı eklenmedi.
+
 ### Değişen (getiri)
 - 1 yıldan kısa dönemde yıllık oran (CAGR, XIRR, yıllıklandırılmış getiri) ekranda da asistanda da verilmez.
 

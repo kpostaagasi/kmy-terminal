@@ -3,10 +3,11 @@ import { state, on, emit, api, $, $$, h, esc, num, price, pct, cls, money, dateT
 import { baseOptions, makeChart, doughnut, palette } from './charts.js';
 import { SPK_NOTE } from './notes.js';
 import { t, tx, lang, locale } from './i18n.js';
-import { renderRebalance } from './rebalance-view.js';
+import { renderRebalance, setExtraCash } from './rebalance-view.js';
+import { renderFinance, financeOn, financeSettingsCard, bindFinanceSettings } from './finance-view.js';
 
 const root = $('#view-portfolio');
-const TABS = [['ozet', t('Özet')], ['varliklar', t('Varlıklar')], ['pozisyonlar', t('Pozisyonlar ve nakit')], ['islemler', t('İşlemler')], ['dagilim', t('Dağılım')], ['dengeleme', t('Dengeleme')], ['temettu', t('Temettü')], ['risk', t('Risk')], ['aktar', t('İçe aktar')], ['ayarlar', t('Ayarlar')]];
+const TABS = [['ozet', t('Özet')], ['varliklar', t('Varlıklar')], ['pozisyonlar', t('Pozisyonlar ve nakit')], ['islemler', t('İşlemler')], ['dagilim', t('Dağılım')], ['dengeleme', t('Dengeleme')], ['finans', t('Finansal Durum')], ['temettu', t('Temettü')], ['risk', t('Risk')], ['aktar', t('İçe aktar')], ['ayarlar', t('Ayarlar')]];
 let tab = localGet('pfTab', 'ozet');
 let data = null;
 let sortKey = localGet('pfSort', 'value'), sortDir = -1;
@@ -33,10 +34,13 @@ async function load() {
   render();
 }
 
+const goTab = (k) => { tab = k; localSet('pfTab', tab); emit('pf:tab', tab); render(); };
 function render() {
+  $('.subtabs [data-t="finans"]', root).style.display = financeOn() ? '' : 'none'; // isteğe bağlı modül kapalıyken sekme görünmez
+  if (tab === 'finans' && !financeOn()) tab = 'ozet';
   $$('.subtabs [data-t]', root).forEach((b) => b.classList.toggle('active', b.dataset.t === tab));
   const scroll = root.scrollTop;
-  const fn = { ozet: renderSummary, varliklar: renderHoldings, pozisyonlar: renderPositions, islemler: renderTx, dagilim: renderDist, temettu: renderDiv, dengeleme: () => renderRebalance(body, () => tab === 'dengeleme'), risk: renderRisk, aktar: renderImport, ayarlar: renderSettings }[tab];
+  const fn = { ozet: renderSummary, varliklar: renderHoldings, pozisyonlar: renderPositions, islemler: renderTx, dagilim: renderDist, temettu: renderDiv, dengeleme: () => renderRebalance(body, () => tab === 'dengeleme'), finans: () => renderFinance(body, () => tab === 'finans', (v) => { setExtraCash(v); goTab('dengeleme'); }), risk: renderRisk, aktar: renderImport, ayarlar: renderSettings }[tab];
   Promise.resolve(fn()).then(() => { root.scrollTop = scroll; });
 }
 
@@ -735,6 +739,7 @@ async function renderSettings() {
       <p class="muted">${t('BIST sektörleri İş Yatırım sınıflandırmasından gelir; burada girdiğiniz değer önceliklidir.')}</p>
       <table class="t"><thead><tr><th>${t('Sembol')}</th><th>${t('Sektör')}</th><th>${t('Sınıf')}</th><th class="r">${t('Elle fiyat')}</th><th></th></tr></thead><tbody>${syms.map((x) => `<tr><td class="mono">${esc(x.symbol)}</td><td>${esc(x.sector || '')}</td><td>${esc(tx(ref.assetTypes[x.asset_type] || ''))}</td><td class="r num">${x.manual_price != null ? `${price(x.manual_price)} <span class="dim">${dateTR(x.manual_price_at)}</span>` : ''}</td><td class="r">${x.manual_price != null ? `<button class="ghost" data-mp="${esc(x.symbol)}">${t('Fiyat')}</button>` : ''}</td></tr>`).join('') || `<tr><td class="dim" colspan="5">${t('Özel tanım yok')}</td></tr>`}</tbody></table>
       <form class="row" id="symForm" style="margin-top:8px"><input name="symbol" placeholder="${esc(t('Sembol'))}" required style="width:100px"><input name="sector" placeholder="${esc(t('Sektör'))}"><select name="asset_type"><option value="">${t('Sınıf (değiştirilmesin)')}</option>${Object.entries(ref.assetTypes).map(([k, v]) => `<option value="${k}">${esc(tx(v))}</option>`).join('')}</select><button class="btn">${t('Kaydet')}</button></form></div>
+    ${financeSettingsCard()}
     <div class="card"><h3>${t('Hesaplama')}</h3>
       <div class="form-grid">
         <div class="field"><label>${t('Risksiz faiz kaynağı (Sharpe / Sortino)')}</label><select id="rfSrc"><option value="tlref">${t('TLREF dönem ortalaması (Borsa İstanbul, otomatik)')}</option><option value="sabit">${t('Sabit oran')}</option></select></div>
@@ -762,6 +767,7 @@ async function renderSettings() {
   $$('[data-dp]', body).forEach((b) => b.onclick = async () => { if (await confirmBox(t('Platform kaldırılsın mı? Bu platformdaki işlemler platformsuz kalır.'), { danger: true, ok: t('Kaldır') })) { await api(`/platforms/${b.dataset.dp}`, { method: 'DELETE' }); renderSettings(); } });
   $$('[data-ds]', body).forEach((b) => b.onclick = async () => { await api(`/strategies/${b.dataset.ds}`, { method: 'DELETE' }); renderSettings(); });
   $$('[data-mp]', body).forEach((b) => b.onclick = () => openPriceModal(b.dataset.mp));
+  bindFinanceSettings((on) => { if (on) goTab('finans'); else render(); });
   $('#rf').value = String(Math.round((s.riskFreeRate ?? 0.4) * 10000) / 100);
   $('#rfSrc').value = s.riskFreeSource || 'tlref';
   $('#calcSave').onclick = async () => {

@@ -121,6 +121,9 @@ function bind() {
   };
 }
 
+/** Finansal Durum'dan gelen "yatırıma ayrılabilir" tutar ek nakit olarak yazılır. */
+export function setExtraCash(v) { extra = String(Math.floor(v)); localSet('rbExtra', extra); }
+
 /** Sekme gövdesini çizer (portfolio-view.js çağırır). */
 export async function renderRebalance(body, isActive) {
   host = body; active = isActive;
