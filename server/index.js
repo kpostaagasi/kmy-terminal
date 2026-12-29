@@ -27,6 +27,7 @@ import * as universe from './universe.js';
 import * as scheduler from './scheduler.js';
 import * as signalWatch from './signal-watch.js';
 import * as calendarSource from './takvim-kaynak.js';
+import * as macroSource from './makro-kaynak.js';
 import * as dataHealth from './denetim.js';
 import * as backtest from './backtest-run.js';
 import * as rebalance from './dengeleme-kaynak.js';
@@ -207,6 +208,7 @@ route('GET', '/api/rebalance', async ({ q }) => {
   if (!Number.isFinite(extra) || extra < 0) throw new Error('Ek nakit 0 veya pozitif olmalı');
   return rebalance.compute({ extra });
 });
+route('GET', '/api/macro', async () => macroSource.macro());
 route('GET', '/api/calendar', async ({ q }) => calendarSource.calendar({
   scope: q.get('scope') || 'portfolio', from: q.get('from') || null, to: q.get('to') || null,
   kinds: q.get('kinds') ? q.get('kinds').split(',').filter(Boolean) : null,

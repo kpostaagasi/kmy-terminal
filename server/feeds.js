@@ -113,8 +113,8 @@ export async function tcmbRates(dateIso = null) {
 const TUFE_PAGE = 'https://www.tcmb.gov.tr/wps/wcm/connect/TR/TCMB+TR/Main+Menu/Istatistikler/Enflasyon+Verileri/Tuketici+Fiyatlari';
 let tufeFailAt = 0;
 /** Aylık TÜFE (anahtarsız). Günde birkaç kez yenilenir; TCMB'ye ulaşılamazsa son doğrulanmış tablo kullanılır. */
-export async function tufeHistory() {
-  const hit = cacheGet('tcmb:tufe', 6 * 3600_000);
+export async function tufeHistory({ maxAgeMs = 6 * 3600_000 } = {}) {
+  const hit = maxAgeMs > 0 ? cacheGet('tcmb:tufe', maxAgeMs) : null;
   if (hit) return hit;
   const old = cacheGet('tcmb:tufe', 3650 * 86400_000);
   if (Date.now() - tufeFailAt < 10 * 60_000) { if (old) return old; throw new Error('TÜFE verisi alınamadı'); }

@@ -317,3 +317,10 @@
 .rb-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 @media (max-width: 900px) { .rb-grid { grid-template-columns: 1fr; } }
 input.rb-in { width: 70px; text-align: right; }
+
+/* MAKRO sayfası */
+.mk-t td { vertical-align: top; }
+.mk-t .mk-s { font-size: 11px; line-height: 1.4; margin-top: 2px; }
+.mk-t td.kt-wrap { white-space: normal; min-width: 260px; max-width: 520px; }
+/* Sekme çubuğu dolunca önce hisse adı kısalır, YENİLE ve ana ekran düğmeleri görünür kalır */
+.kt-fkeys .kt-cur { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

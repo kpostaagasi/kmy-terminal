@@ -1,6 +1,7 @@
 // PORTFÖY görünümü: özet, varlıklar, pozisyonlar & nakit, işlemler, dağılım, temettü, risk, içe aktarma, ayarlar
 import { state, on, emit, api, $, $$, h, esc, num, price, pct, cls, money, dateTR, today, toast, modal, confirmBox, selectSymbol, askAgent, localGet, localSet, css, debounce, timeTR } from './core.js';
 import { baseOptions, makeChart, doughnut, palette } from './charts.js';
+import { SPK_NOTE } from './notes.js';
 import { t, tx, lang, locale } from './i18n.js';
 import { renderRebalance } from './rebalance-view.js';
 
@@ -456,7 +457,6 @@ async function renderDiv() {
 
 // ── Risk & performans ─────────────────────────────
 // ── Reel (TÜFE) ve dolar bazında getiri ──────────
-const SPK_NOTE = 'Burada yer alan yatırım bilgi, yorum ve tavsiyeleri yatırım danışmanlığı kapsamında değildir. Yatırım danışmanlığı hizmeti, yetkili kuruluşlar tarafından kişilerin risk ve getiri tercihleri dikkate alınarak kişiye özel sunulmaktadır. Burada yer alan yorum ve tavsiyeler ise genel niteliktedir. Bu tavsiyeler mali durumunuz ile risk ve getiri tercihlerinize uygun olmayabilir. Bu nedenle, sadece burada yer alan bilgilere dayanılarak yatırım kararı verilmesi beklentilerinize uygun sonuçlar doğurmayabilir.';
 function realNote(r) {
   const p = r.realUsd?.portfolio?.real;
   if (p) return p.partial ? t('TÜFE {d} tarihine kadar açıklandı', { d: dateTR(p.through) }) : t('TÜFE\'den arındırılmış');

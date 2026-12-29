@@ -24,6 +24,10 @@
 - Aylık TÜFE verisi TCMB'nin sayfasından anahtarsız alınır (`feeds.tufeHistory`, `GET /api/tufe`) ve iki tarih arasındaki enflasyon hesaplanır (`server/enflasyon.js`). Açıklanmamış aylar tahmin edilmez.
 - Risk sekmesi ve Özet şeridi: reel (TÜFE'den arındırılmış) ve dolar bazında getiri; BIST 100, gram altın, TLREF ve seçili ölçütlerle TL / Reel / Dolar karşılaştırma tablosu. Reel getiri TÜFE'nin açıklandığı son güne kadar hesaplanır ve bu tarih yazılır.
 
+### Eklenen (makro)
+- MAKRO sayfası (Terminal, kısayol 6): Türkiye ve ABD için 10 gösterge ve açıklama takvimi; önceki ve açıklanan değer, sonraki tarih (Türkiye saati), kısa açıklama. Veri TCMB, TÜİK, BLS, BEA ve Fed'den anahtarsız, düz kodla alınır (`GET /api/macro`); yapay zekâ kullanılmaz. Türkiye işsizlik ve büyümesinde yalnız tarih ve TÜİK bağlantısı var.
+- BLS yayın tarihleri `server/makro.js` içindeki `BLS_DATES` tablosundadır; yılda bir elle yenilenir.
+
 ### Değişen (getiri)
 - 1 yıldan kısa dönemde yıllık oran (CAGR, XIRR, yıllıklandırılmış getiri) ekranda da asistanda da verilmez.
 
