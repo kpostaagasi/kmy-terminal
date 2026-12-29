@@ -78,7 +78,8 @@ export function setBudget(category, amount) {
   else db.prepare('INSERT INTO fin_budgets(category, amount) VALUES(?, ?) ON CONFLICT(category) DO UPDATE SET amount = excluded.amount').run(category, n);
 }
 const ruleFor = (d) => { const k = merchantKey(d); return k ? db.prepare('SELECT category FROM fin_rules WHERE merchant = ?').get(k)?.category : null; };
-const categorize = (i) => (['expense', 'refund'].includes(i.kind) ? ruleFor(i.description) || guessCategory(i.description) || i.category || 'diger' : null);
+const known = (d) => { const c = ruleFor(d); return c === 'transfer' ? null : c; };
+const categorize = (i) => (['expense', 'refund'].includes(i.kind) ? known(i.description) || guessCategory(i.description) || i.category || 'diger' : null);
 const insert = (i, batch, status) => db.prepare('INSERT INTO fin_transactions(date, description, amount, kind, category, batch_id, status) VALUES(?,?,?,?,?,?,?)').run(i.date, i.description, i.amount, i.kind, i.category, batch, status);
 
 export function addSpending(body) {
@@ -100,6 +101,12 @@ export function updateSpending(id, set) {
       for (const p of db.prepare("SELECT id, description FROM fin_transactions WHERE status = 'pending' AND kind IN ('expense', 'refund')").all()) if (merchantKey(p.description) === key) db.prepare('UPDATE fin_transactions SET category = ? WHERE id = ?').run(set, p.id);
     }
   } else if (KINDS.includes(set) && set !== 'expense') {
+    // Aktarım seçimi de hatırlanır: kendi hesapların arasındaki para her ekstrede harcama görünmesin
+    const key = set === 'transfer' ? merchantKey(row.description) : '';
+    if (key) {
+      db.prepare("INSERT INTO fin_rules(merchant, category) VALUES(?, 'transfer') ON CONFLICT(merchant) DO UPDATE SET category = 'transfer'").run(key);
+      for (const p of db.prepare("SELECT id, description FROM fin_transactions WHERE status = 'pending'").all()) if (merchantKey(p.description) === key) db.prepare("UPDATE fin_transactions SET kind = 'transfer', category = NULL WHERE id = ?").run(p.id);
+    }
     db.prepare('UPDATE fin_transactions SET kind = ?, category = ? WHERE id = ?').run(set, set === 'refund' ? row.category || 'diger' : null, id);
   } else throw new Error('Geçersiz kategori');
 }
@@ -131,6 +138,7 @@ export function importStatement({ path: rel = null, type = 'card', rows = null, 
   if (items.length > 5000) throw new Error('Ekstre çok uzun (en fazla 5.000 satır)');
   items = items.map((x, n) => { try { return cleanItem(x); } catch (e) { throw new Error(`${n + 1}. satır: ${e.message}`, { cause: e }); } });
   const diff = mismatch(items, Number(total));
+  items = items.map((i) => (ruleFor(i.description) === 'transfer' ? { ...i, kind: 'transfer', category: null } : i));
   // Aynı gün aynı yerden iki alışveriş olabilir: yalnız kayıtlı olan sayı kadar satır atlanır
   const key = (i) => `${i.date}|${i.amount}|${i.description}`, left = new Map();
   for (const i of items) if (!left.has(key(i))) left.set(key(i), db.prepare('SELECT COUNT(*) AS n FROM fin_transactions WHERE date = ? AND amount = ? AND description = ?').get(i.date, i.amount, i.description).n);

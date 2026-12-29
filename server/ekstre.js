@@ -1,8 +1,9 @@
-// Banka/kart ekstresi: CSV ve XLSX okuma, satırları harcamaya çevirme, kategori önerme. Saf mantık: ağ ve veritabanı yok.
+// Banka/kart ekstresi: CSV, XLS ve XLSX okuma, satırları harcamaya çevirme, kategori önerme. Saf mantık: ağ ve veritabanı yok.
 // PDF burada okunmaz; onu sohbet asistanı okur ve satırları import_statement aracıyla gönderir.
 import zlib from 'node:zlib';
 import { trFold } from './fold.js';
 import { maskDigits } from './finans.js';
+import { xlsRows } from './xls.js';
 
 export const CATEGORIES = {
   market: 'Market', yemek: 'Yeme-içme', ulasim: 'Ulaşım', ev: 'Kira ve ev', fatura: 'Fatura ve abonelik', saglik: 'Sağlık', giyim: 'Giyim', alisveris: 'Alışveriş',
@@ -24,8 +25,10 @@ const WORDS = [
   ['eglence', /\b(?:sinema|biletix|tiyatro|konser|playstation|booking|airbnb|turk hava|pegasus|ucak|obilet|enuygun|(?:passo|steam|otel|hotel|thy)\b)/],
   ['alisveris', /\b(?:trendyol|hepsiburada|amazon|aliexpress|teknosa|mediamarkt|vatan bilgisayar|ciceksepeti|(?:n11|temu)\b)/],
 ];
-const TRANSFER = /kredi kart\w* odeme|kart odeme|borc odeme|hesaplar ?arasi|virman|yatirim hesab|vadeli hesab|fon alis|hisse alis|odemeniz icin tesekkur|otomatik odeme talimati ile tahsilat|kendi hesab/;
-const GENERIC = new Set(['pos', 'satis', 'alisveris', 'harcama', 'fast', 'eft', 'havale', 've', 'tic', 'ticaret', 'as', 'ltd', 'sti', 'san', 'tr', 'www', 'com', 'istanbul', 'ankara', 'izmir', 'odeme', 'gonderilen', 'gelen', 'giden']);
+const TRANSFER = /kredi kart\w* (borc\w* )?(odeme|tahsilat)|\bkk (borc\w* )?(odeme|tahsilat)|\bk\.? ?karti? (borc\w* )?(odeme|tahsilat)|nolu hesa(p|b)|fon satis|halka arz|kart odeme|borc odeme|hesaplar ?arasi|virman|yatirim hesab|vadeli hesab|fon alis|hisse alis|odemeniz icin tesekkur|otomatik odeme talimati ile tahsilat|kendi hesab/;
+// Önceki dönemden devreden borç bir hareket değildir
+const CARRIED = /(onceki|devreden) (hesap ozeti|donem|borc|bakiye)/;
+const GENERIC = new Set(['fa', 'od', 'du', 'pos', 'satis', 'alisveris', 'harcama', 'fast', 'eft', 'havale', 've', 'tic', 'ticaret', 'as', 'ltd', 'sti', 'san', 'tr', 'www', 'com', 'istanbul', 'ankara', 'izmir', 'odeme', 'gonderilen', 'gelen', 'giden']);
 
 /** Satıcı anahtarı (kural eşleşmesi): sadeleştirilmiş açıklamanın ilk iki ayırt edici kelimesi. */
 export const merchantKey = (s) => trFold(s).replace(/[^a-z\s]+/g, ' ').split(/\s+/).filter((w) => w.length > 1 && !GENERIC.has(w)).slice(0, 2).join(' ');
@@ -60,6 +63,7 @@ export function parseDate(v) {
 
 // ── Dosya → hücre tablosu ──
 export function decodeText(buf) {
+  if (buf[0] === 0xff && buf[1] === 0xfe) return buf.toString('utf16le', 2);
   try { return new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch { return new TextDecoder('windows-1254').decode(buf); }
 }
 export function csvRows(text) {
@@ -113,9 +117,13 @@ export function xlsxRows(buf) {
   } catch { throw bad(); }
 }
 
+/** Bazı bankaların ".xls" adıyla verdiği HTML tablosu → hücre tablosu. */
+export const htmlRows = (text) => [...text.matchAll(/<tr\b[^>]*>([\s\S]*?)(?=<\/tr>|<tr\b|<\/table>)/gi)].map((r) => [...r[1].matchAll(/<t[dh]\b([^>]*)>([\s\S]*?)(?=<\/t[dh]>|<t[dh]\b|$)/gi)]
+  .flatMap(([, attr, x]) => [unxml(x.replace(/<br\s*\/?>/gi, ' ').replace(/&nbsp;/gi, ' ')).replace(/\s+/g, ' ').trim(), ...new Array(Math.min(50, Math.max(0, Number(/colspan="?(\d+)/i.exec(attr)?.[1] || 1) - 1))).fill('')]));
+
 // ── Hücre tablosu → satırlar ──
 const HEAD = {
-  date: /^(islem |harcama |provizyon )?tarih/, desc: /aciklama|isyeri|islem detay|islem adi|^islem$|^detay/, amount: /tutar|^miktar/, out: /^(borc|cikan|gider|odenen)/, in: /^(alacak|giren|gelen|yatan)/,
+  date: /^(islem |harcama |provizyon )?tarih/, desc: /aciklama|isyeri|islem detay|islem adi|^detay/, alt: /^islem( tipi)?$/, amount: /tutar|^miktar/, out: /^(borc|cikan|gider|odenen)/, in: /^(alacak|giren|gelen|yatan)/,
 };
 const cellFold = (x) => trFold(x).replace(/\s+/g, ' ').trim();
 
@@ -128,17 +136,18 @@ export function tableToItems(rows, type) {
   let h = -1, col = null;
   for (let i = 0; i < Math.min(rows.length, 60) && !col; i++) {
     const c = rows[i].map(cellFold), at = (k) => c.findIndex((x) => HEAD[k].test(x) && x.length < 40);
-    const x = { date: at('date'), desc: at('desc'), amount: at('amount'), out: at('out'), in: at('in') };
+    const alt = c.findLastIndex((v) => HEAD.alt.test(v)); // İş Bankası'nda "İşlem" yalnız koddur (OD, FA): asıl metin Açıklama'dadır
+    const x = { date: at('date'), desc: at('desc') >= 0 ? at('desc') : alt, alt, amount: at('amount'), out: at('out'), in: at('in') };
     if (x.date >= 0 && x.desc >= 0 && (x.amount >= 0 || x.out >= 0)) { h = i; col = x; }
   }
   if (!col) throw new Error('Ekstrede tarih, açıklama ve tutar sütunları bulunamadı');
   const raw = []; let skipped = 0;
   for (const r of rows.slice(h + 1)) {
     if (!r.some((x) => String(x ?? '').trim())) continue;
-    const date = parseDate(r[col.date]), description = String(r[col.desc] ?? '').trim();
+    const date = parseDate(r[col.date]), description = String(r[col.desc] ?? '').trim() || String(r[col.alt] ?? '').trim();
     let v = null;
     if (col.out >= 0 && col.in >= 0) { const o = parseAmount(r[col.out]), a = parseAmount(r[col.in]); v = o ? -Math.abs(o) : a ? Math.abs(a) : null; } else v = parseAmount(r[col.amount >= 0 ? col.amount : col.out]);
-    if (!date || !description || !v) { skipped++; continue; }
+    if (!date || !description || !v || CARRIED.test(trFold(description))) { skipped++; continue; }
     raw.push({ date, description, v });
   }
   if (!raw.length) throw new Error('Ekstrede okunabilir işlem satırı yok');
@@ -153,10 +162,14 @@ export function tableToItems(rows, type) {
   };
 }
 
+/** Biçim uzantıdan değil içerikten anlaşılır: bankalar .xls adıyla HTML ya da XLSX de verebiliyor. */
 export function readStatement(buf, filename, type) {
-  if (/\.xlsx$/i.test(filename)) return tableToItems(xlsxRows(buf), type);
-  if (/\.(csv|txt)$/i.test(filename)) return tableToItems(csvRows(decodeText(buf)), type);
-  throw new Error('Yalnız CSV ve XLSX doğrudan okunur; PDF ekstreyi asistan sohbetine ekle');
+  if (!/\.(csv|txt|xlsx?|html?)$/i.test(filename) || buf.subarray(0, 5).toString('latin1') === '%PDF-') throw new Error('Yalnız CSV ve Excel (XLS, XLSX) doğrudan okunur; PDF ekstreyi asistan sohbetine ekle');
+  if (buf.length > 8 && buf.readUInt32LE(0) === 0xe011cfd0) return tableToItems(xlsRows(buf), type);
+  if (buf.subarray(0, 2).toString('latin1') === 'PK') return tableToItems(xlsxRows(buf), type);
+  if (/\.xlsx$/i.test(filename)) throw new Error('XLSX dosyası okunamadı');
+  const text = decodeText(buf);
+  return tableToItems(/<table\b/i.test(text) ? htmlRows(text) : csvRows(text), type);
 }
 
 /** Dışarıdan gelen satırı (asistan ya da form) doğrular; numaraları maskeler. */

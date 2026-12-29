@@ -55,7 +55,7 @@ Veri notları: BIST fiyatları ~15 dk gecikmelidir (anlık fiyat için bağlı M
 | Tez tetikleyicileri, "neler hareketli" | `tetikleyici-radar` |
 | Tahmin kaydı ve isabet | `tahmin-defteri` |
 | Uzun çıktı, rapor | `rapor-html` |
-| Banka/kart ekstresini Finansal Durum'a yükleme | `import_statement` aracı (CSV/XLSX'i okuma, yalnız yolunu ver) |
+| Banka/kart ekstresini Finansal Durum'a yükleme | `import_statement` aracı (CSV/XLS/XLSX'i okuma, yalnız yolunu ver) |
 | Excel / CSV dosyası | `excel-tablo` |
 | Tweet, e-posta, bülten taslağı | `yazi-sesi` |
 | Yeni beceri yazma | `beceri-olustur` |

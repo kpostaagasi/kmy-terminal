@@ -54,6 +54,49 @@ const xlsx = zip({
 eq('XLSX: paylaşılan metin, boş hücre, Excel tarihi', E.readStatement(xlsx, 'x.xlsx', 'card').rows, [{ date: '2026-12-03', description: 'H&M MAĞAZA', amount: 749.9, kind: 'expense' }]);
 assert('bozuk XLSX reddedilir', /okunamadı/.test(err(() => E.xlsxRows(Buffer.from('bozuk')))) && /okunamadı/.test(err(() => E.xlsxRows(xlsx.subarray(40)))));
 
+// ── XLS (BIFF8): Garanti ve İş Bankası hesap hareketleri düzeni, uydurma veriler ──
+const u16 = (...v) => { const b = Buffer.alloc(v.length * 2); v.forEach((x, i) => b.writeUInt16LE(x, i * 2)); return b; };
+const u32 = (...v) => { const b = Buffer.alloc(v.length * 4); v.forEach((x, i) => b.writeUInt32LE(x >>> 0, i * 4)); return b; };
+const rec = (t, ...d) => { const b = Buffer.concat(d); return Buffer.concat([u16(t, b.length), b]); };
+const dbl = (x) => { const b = Buffer.alloc(8); b.writeDoubleLE(x); return b; };
+/** split: SST'deki ilk metnin kaçıncı harfinden sonra CONTINUE kaydına taşacağı */
+function biff(rows, { split = 0, extra = [] } = {}) {
+  const strs = [], cells = [];
+  rows.forEach((r, y) => r.forEach((v, x) => {
+    if (typeof v === 'number') cells.push(Number.isInteger(v) ? rec(0x27e, u16(y, x, 0), u32((v << 2) | 2)) : rec(0x203, u16(y, x, 0), dbl(v)));
+    else if (v) { strs.push(v); cells.push(rec(0xfd, u16(y, x, 0), u32(strs.length - 1))); }
+  }));
+  const one = (s) => Buffer.concat([u16(s.length), Buffer.from([1]), Buffer.from(s, 'utf16le')]);
+  const all = Buffer.concat(strs.map(one)), cut = 3 + split * 2;
+  const sst = split ? [rec(0xfc, u32(strs.length, strs.length), all.subarray(0, cut)), rec(0x3c, Buffer.from([1]), all.subarray(cut))] : [rec(0xfc, u32(strs.length, strs.length), all)];
+  const bof = (t) => rec(0x809, u16(0x600, t, 0, 0), u32(0, 0)), sheet = Buffer.concat([bof(0x10), ...cells, rec(0x0a)]);
+  const globals = (at) => Buffer.concat([bof(5), ...extra, rec(0x85, u32(at), Buffer.from([0, 0, 1, 0, 65])), ...sst, rec(0x0a)]);
+  return Buffer.concat([globals(globals(0).length), sheet]);
+}
+/** OLE2 kabı; mini: küçük dosyalardaki 64 baytlık sektör düzeni */
+function ole(stream, mini) {
+  const pad = (b, n) => Buffer.concat([b, Buffer.alloc((n - (b.length % n)) % n)]), E = 0xfffffffe, F = 0xffffffff;
+  if (!mini && stream.length < 4096) stream = Buffer.concat([stream, Buffer.alloc(4096 - stream.length)]);
+  const body = pad(stream, 512), n = body.length / 512, chain = (from, k) => Array.from({ length: k }, (_, i) => (i === k - 1 ? E : from + i + 1));
+  const ent = (name, type, start, size) => { const b = Buffer.alloc(128); b.write(name, 'utf16le'); b.writeUInt16LE(name.length * 2 + 2, 64); b[66] = type; b.writeUInt32LE(start >>> 0, 116); b.writeUInt32LE(size, 120); return b; };
+  const fat = [0xfffffffd, E, E, ...chain(3, n)], k = Math.ceil(stream.length / 64); // 0 FAT, 1 dizin, 2 mini FAT, 3+ veri
+  const dir = pad(Buffer.concat([ent('Root Entry', 5, mini ? 3 : E, mini ? body.length : 0), ent('Workbook', 2, mini ? 0 : 3, stream.length)]), 512);
+  const fill = (a) => u32(...a, ...new Array(128 - a.length).fill(F));
+  const h = Buffer.concat([u32(0xe011cfd0, 0xe11ab1a1), Buffer.alloc(16), u16(0x3e, 3, 0xfffe, 9, 6), Buffer.alloc(10), u32(1, 1, 0, 4096, mini ? 2 : E, mini ? 1 : 0, E, 0, 0), ...new Array(108).fill(u32(F))]);
+  return Buffer.concat([h, fill(fat), dir, fill(mini ? chain(0, k) : []), body]);
+}
+const garanti = [['Hesap', '0000-0000000'], ['Bakiye', '0,00 TL'], [], ['Tarih', 'Açıklama', 'Etiket', 'Tutar', 'Bakiye', 'Dekont No'], ['03/12/2026', 'ŞOK MARKET', 'Alışveriş', -486.75, 1000.5, '99'], ['04/12/2026', 'BURS ÖDEMESİ', 'Diğer', 5000, 6000.5, '98'], ['05/12/2026', 'KK TAHSİLAT', 'Diğer', -1200, 4800.5, '97']];
+const isb = [['HESAP ÖZETİ'], [], ['Tarih/Saat', 'Valör', 'Kanal/Şube', 'İşlem Tutarı*', 'Bakiye', 'Ek Hesap\nBakiyesi', 'İşlem', 'İşlem Tipi', 'Açıklama', '', 'Referans'], ['04/12/2026-10:42:00', '04/12/2026', 'İnternet', -669.71, 58.71, 0, 'OD', 'ÖDEME', 'ELEKTRİK FATURASI', '', '95'], ['05/12/2026-23:59:59', '05/12/2026', 'Mobil', -250, 8.71, 0, 'FA', 'FAST', 'AYŞE ÖRNEK FAST', '', '94'], ['06/12/2026-09:00:00', '06/12/2026', 'Şube', -40, 1.71, 0, 'OD', 'ÖDEME', '', '', '93'], [], ["(*) Çekilen tutar '-' ile gösterilmiştir."]];
+const pick = (x) => x.rows.map((i) => [i.date, i.description, i.amount, i.kind]);
+for (const [name, mini, split] of [['küçük dosya', true, 0], ['büyük dosya', false, 0], ['taşan metin tablosu', false, 3]]) {
+  eq(`Garanti .xls (${name})`, pick(E.readStatement(ole(biff(garanti, { split }), mini), 'h.xls', 'account')), [['2026-12-03', 'ŞOK MARKET', 486.75, 'expense'], ['2026-12-04', 'BURS ÖDEMESİ', 5000, 'income'], ['2026-12-05', 'KK TAHSİLAT', 1200, 'transfer']]);
+}
+const isRead = E.readStatement(ole(biff(isb), false), 'h.xls', 'account');
+eq('İş Bankası .xls: metin Açıklama sütunundan, boşsa işlem tipinden', pick(isRead), [['2026-12-04', 'ELEKTRİK FATURASI', 669.71, 'expense'], ['2026-12-05', 'AYŞE ÖRNEK FAST', 250, 'expense'], ['2026-12-06', 'ÖDEME', 40, 'expense']]);
+assert('bozuk ve parolalı .xls', /okunamadı/.test(err(() => E.readStatement(ole(biff(garanti), false).subarray(0, 1500), 'h.xls', 'account'))) && /parolalı/.test(err(() => E.readStatement(ole(biff(garanti, { extra: [rec(0x2f, u16(1))] }), false), 'h.xls', 'account'))));
+eq('.xls adlı HTML tablo', pick(E.readStatement(Buffer.from('<html><table><tr><td colspan="3">Hesap</td></tr><tr><th>Tarih</th><th>A&#231;ıklama</th><th>Tutar</th></tr><tr><td>03/12/2026</td><td>D&amp;R&nbsp;KİTAP</td><td>-1.250,00 TL</td></tr></table></html>'), 'h.xls', 'account')), [['2026-12-03', 'D&R KİTAP', 1250, 'expense']]);
+eq('devreden bakiye hareket sayılmaz', E.tableToItems([['Tarih', 'Açıklama', 'Tutar'], ['03.12.2026', 'BİR ÖNCEKİ HESAP ÖZETİ BAKİYENİZ', '900,00'], ['04.12.2026', 'MİGROS', '10,00']], 'card').rows.map((x) => x.amount), [10]);
+
 // ── Aktarma, onay, mükerrer ──
 const up = (name, body) => { const p = path.join(WS, 'uploads', '2026-12-29'); fs.mkdirSync(p, { recursive: true }); fs.writeFileSync(path.join(p, name), body); return `uploads/2026-12-29/${name}`; };
 const f1 = up('abc-kart.csv', card);
@@ -78,6 +121,10 @@ assert('satırla aktarım: eski satır atlanır, 5 TL fark bildirilir', b.added 
 assert('düzeltilen satıcı hatırlanır (asistanın önerisinden önce gelir)', fin.overview().batches[0].items[0].category === 'giyim');
 fin.discard(fin.overview().batches[0].id);
 assert('vazgeçilince silinir', fin.overview().batches.length === 0 && db.prepare("SELECT COUNT(*) AS n FROM fin_transactions WHERE status = 'pending'").get().n === 0);
+const own = (date) => fin.importStatement({ type: 'account', rows: [{ date, description: 'AYŞE ÖRNEK FAST', amount: 250, kind: 'expense' }] });
+own('2026-10-05'); fin.updateSpending(fin.overview().batches[0].items[0].id, 'transfer');
+assert('kendi hesaba aktarım bir kez işaretlenince sonraki ekstrede hatırlanır', own('2026-10-06').transfers === 1 && fin.overview().batches.every((x) => x.total === 0));
+for (const x of fin.overview().batches) fin.discard(x.id);
 eq('elle harcama', [fin.addSpending({ date: '2026-11-10', description: 'BİM', amount: 50 }), fin.overview('2026-11').spending.byCategory[0].category], ['2026-11', 'market']);
 assert('geçersiz satır hepsini durdurur, yarım kayıt kalmaz', /2\. satır/.test(err(() => fin.importStatement({ type: 'card', rows: [{ date: '2026-12-01', description: 'a', amount: 1 }, { date: 'x', description: 'b', amount: 1 }] }))) && fin.overview().batches.length === 0);
 

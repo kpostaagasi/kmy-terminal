@@ -214,7 +214,7 @@ export class AgentManager extends EventEmitter {
     // Mesajda geçen şirketlerin araştırma notları (şirket hafızası)
     prompt = memory.forPrompt(text) + prompt;
     if (attachments.length) {
-      prompt += `\n\n<ekler>\nKullanıcı şu dosyaları ekledi (çalışma alanına göre yol; Read aracıyla oku, görselleri incele; harcama/ekstre aktarımı isteniyorsa import_statement aracını kullan, CSV/XLSX ekstreyi okumadan yalnız yolunu ver):\n${attachments.map((a) => `- ${a.path} (${a.name || ''})`).join('\n')}\n</ekler>`;
+      prompt += `\n\n<ekler>\nKullanıcı şu dosyaları ekledi (çalışma alanına göre yol; Read aracıyla oku, görselleri incele; harcama/ekstre aktarımı isteniyorsa import_statement aracını kullan, CSV/XLS/XLSX ekstreyi okumadan yalnız yolunu ver):\n${attachments.map((a) => `- ${a.path} (${a.name || ''})`).join('\n')}\n</ekler>`;
     }
     // Claude Code yerleşik komutları (/compact, /context, /cost) doğrudan iletilir
     if (/^\/(compact|context|cost)\b/.test(text) && !context && !attachments.length) prompt = text;

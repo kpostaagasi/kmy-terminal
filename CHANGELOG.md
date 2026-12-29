@@ -36,7 +36,7 @@
 ### Eklenen (Finansal Durum)
 - Finansal Durum sekmesi (Portföy'ün sağında, ⌘4): gelir, gider, borç ve acil fon; aylık plan (asgari ödemeler → faizli borç → acil fon → yatırım), borcun biteceği ay ve Dengeleme'ye aktarılabilen "yatırıma ayrılabilir" tutar.
 - Kategori bütçeleri ve harcama takibi; elle harcama ekleme. Düzeltilen satıcı kategorisi hatırlanır.
-- Ekstre yükleme: CSV/XLSX yerelde okunur; PDF ve fotoğrafı sohbet asistanı okur (`import_statement`). Hareketler onaylanınca bütçeye girer; mükerrerler atlanır, ekstre toplamıyla fark bildirilir, onayda yüklenen kopya silinir.
+- Ekstre yükleme: CSV, XLS ve XLSX yerelde okunur (Garanti BBVA ve İş Bankası hesap hareketleri düzenleri dahil); kendi hesapların arası aktarım seçimi hatırlanır; PDF ve fotoğrafı sohbet asistanı okur (`import_statement`). Hareketler onaylanınca bütçeye girer; mükerrerler atlanır, ekstre toplamıyla fark bildirilir, onayda yüklenen kopya silinir.
 - Ayarlar › Görünüm'den gizlenir; veriler korunur ya da silinir. Tablolar ilk kayıtta oluşur, yedeğe dahildir.
 
 ### Düzeltilen (asistan)

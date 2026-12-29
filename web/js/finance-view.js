@@ -131,8 +131,8 @@ function openUpload() {
   const m = modal({
     title: t('Ekstre yükle'),
     body: `<div class="field"><label>${t('Ekstre türü')}</label><select id="fuType"><option value="card">${t('Kredi kartı ekstresi')}</option><option value="account">${t('Banka hesap hareketleri')}</option></select></div>
-      <ul style="margin-top:10px"><li>${t('<b>CSV ya da XLSX:</b> bu bilgisayarda okunur, yapay zekâ kullanılmaz.')}</li><li>${t('<b>PDF ya da fotoğraf:</b> sohbete eklenir ve asistan okur. Dosyanın içeriği kullandığın yapay zekâ sağlayıcısına gider ve asistan kredisi harcar.')}</li><li>${t('Hareketler önce onayına gelir; onaylamadan bütçeye girmez.')}</li></ul>
-      <input type="file" id="fuFile" hidden accept=".csv,.txt,.xlsx,.pdf,image/*">`,
+      <ul style="margin-top:10px"><li>${t('<b>Excel (XLS, XLSX) ya da CSV:</b> bu bilgisayarda okunur, yapay zekâ kullanılmaz.')}</li><li>${t('<b>PDF ya da fotoğraf:</b> sohbete eklenir ve asistan okur. Dosyanın içeriği kullandığın yapay zekâ sağlayıcısına gider ve asistan kredisi harcar.')}</li><li>${t('Hareketler önce onayına gelir; onaylamadan bütçeye girmez.')}</li></ul>
+      <input type="file" id="fuFile" hidden accept=".csv,.txt,.xls,.xlsx,.pdf,image/*">`,
     footer: `<button class="btn sec" data-no>${t('Vazgeç')}</button><button class="btn" data-pick>${t('Dosya seç')}</button>`,
   });
   $('[data-no]', m.el).onclick = () => m.close();
@@ -141,7 +141,7 @@ function openUpload() {
     const f = e.target.files[0], type = $('#fuType', m.el).value;
     if (!f) return;
     m.close();
-    if (!/\.(csv|txt|xlsx)$/i.test(f.name)) {
+    if (!/\.(csv|txt|xlsx?)$/i.test(f.name)) {
       emit('chat:attach', { files: [f], text: type === 'card' ? t('Bu kredi kartı ekstresindeki harcamalarımı Finansal Durum’a yükle.') : t('Bu hesap hareketlerindeki harcamalarımı Finansal Durum’a yükle.') });
       return;
     }
