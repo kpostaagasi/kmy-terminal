@@ -1,5 +1,8 @@
 // Fon röntgeni (server/fon-icerik.js). Çevrimdışı, saf; beklenen değerler elle hesaplandı.
-import { breakdown, flow, lookThrough, directGroup, CODES, GROUPS } from '../server/fon-icerik.js';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { groupTotals, periodReturns, breakdown, flow, lookThrough, directGroup, CODES, GROUPS } from '../server/fon-icerik.js';
 
 let pass = 0, fail = 0;
 function assert(name, cond, detail = '') { cond ? pass++ : fail++; console.log(`${cond ? 'OK  ' : 'FAIL'} ${name}${detail ? `: ${detail}` : ''}`); }
@@ -28,6 +31,17 @@ assert('toplam korunur', near(L.groups.reduce((a, x) => a + x.value, 0), 2000) &
 const M = lookThrough([{ symbol: 'YOK', asset_type: 'fund', currency: 'TRY', value: 100 }], { YOK: null });
 assert('içeriği alınamayan fon uydurulmaz, listelenir', M.missing[0] === 'YOK' && M.groups[0].group === 'fon');
 assert('doğrudan varlıklar', directGroup({ asset_type: 'stock', currency: 'USD' }) === 'yhisse' && directGroup({ asset_type: 'gold' }) === 'maden' && directGroup({ asset_type: 'cash', currency: 'USD' }) === 'dnakit' && directGroup({ asset_type: 'other' }) === 'diger');
+
+assert('grup toplamı', near(groupTotals(hai)[0].pct, 78.16) && groupTotals(hai)[0].group === 'maden');
+const T = Date.parse('2026-12-29T18:00:00+03:00'), px = (n, c) => ({ t: T - n * 86400_000, c });
+const rt = periodReturns([px(363, 50), px(185, 80), px(92, 100), px(33, 110), px(0, 121)]);
+assert('dönem getirileri: %10, %21, %51,25, %142', near(rt.m1, 10) && near(rt.m3, 21) && near(rt.m6, 51.25) && near(rt.y1, 142));
+assert('yeni fonda olmayan dönem boş kalır', periodReturns([px(40, 10), px(35, 10), px(0, 11)]).m3 === null && periodReturns([]).m1 === null);
+
+process.env.BORSA_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'kmy-fonkap-'));
+const kap = await import('../server/kap.js');
+const it = kap.fundItem({ title: 'Portföy Dağılım Raporu', companyTitle: 'ÖRNEK FON', stockCode: 'KRC', publishDate: '03.12.2026 13:17:59', disclosureIndex: 1, attachmentCount: 1, disclosureClass: 'DG', summary: 'Portföy Dağılım Raporu' }, 'TTE');
+assert('fon bildirimi istenen fona yazılır', it.fund === 'TTE' && it.stocks.join() === 'TTE' && it.date.startsWith('2026-12-03') && it.attachments === 1 && it.summary === null);
 
 console.log(`\n${pass} geçti, ${fail} başarısız`);
 if (fail) process.exit(1);

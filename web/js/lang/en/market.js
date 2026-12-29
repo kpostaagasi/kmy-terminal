@@ -575,7 +575,6 @@ export default {
   'Göreli performans': 'Relative performance',
   '1 yıl · başlangıç = 100': '1 year · start = 100',
   'Piy. değeri': 'Mkt cap',
-  'Karşılaştırma yalnızca BIST hisseleri için yapılır.': 'Comparison is available for BIST stocks only.',
   'ilk 12 · piyasa değerine göre': 'top 12 by market cap',
   'Karşılaştırmadan çıkar': 'Remove from comparison',
   Medyan: 'Median',

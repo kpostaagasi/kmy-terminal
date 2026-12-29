@@ -42,6 +42,8 @@
 ### Eklenen (fon röntgeni)
 - Portföy › Dağılım: fonların içi dahil gerçek dağılım ve her fon için röntgen kartı (içerik, son 4 haftanın net para girişi, yatırımcı sayısı, yönetim ücreti, risk değeri). Terminal'de fon açılınca da görünür. Kaynak TEFAS, günlük.
 - Asistan aracı `get_fund_xray`.
+- KAP paneli fonları da gösterir (fon kodu seçilince; aylık Portföy Dağılım Raporu dahil). Fon kartından raporu asistana okutma ve ortak hisseleri sordurma: mesaj hazır yazılır, kullanıcı gönderir.
+- Terminal › KARŞ: fonlar yan yana (getiri, içerik, ücret, risk, büyüklük, para girişi).
 
 ### Düzeltilen (asistan)
 - Sohbette izin verilen yazma araçları (işlem ekleme dahil) ikinci bir izin kapısında reddediliyordu.

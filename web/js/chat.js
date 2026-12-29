@@ -1076,6 +1076,7 @@ async function uploadFiles(files) {
 }
 // Finansal Durum: PDF ekstre sohbete eklenir, mesaj hazır yazılır; göndermek kullanıcıya kalır
 on('chat:attach', async ({ files, text }) => { emit('rtab', 'chat'); await uploadFiles(files); input.value = text; input.dispatchEvent(new Event('input')); input.focus(); });
+on('chat:prefill', (text) => { emit('rtab', 'chat'); input.value = text; input.dispatchEvent(new Event('input')); input.focus(); });
 $('#attachBtn').onclick = () => $('#attachFile').click();
 $('#attachFile').onchange = (e) => { uploadFiles([...e.target.files]); e.target.value = ''; };
 root.addEventListener('dragover', (e) => { if ([...(e.dataTransfer?.types || [])].includes('Files')) { e.preventDefault(); foot.classList.add('drop'); } });

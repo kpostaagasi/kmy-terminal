@@ -20,3 +20,10 @@ description: KAP bildirimlerini tarayıp önem sırasına koyma ve tek bildirimi
 - Şirket ölçeğine göre büyüklüğü (ciro/piyasa değeri/özkaynak oranı)
 - Beklenti mi sürpriz mi? (önceki bildirimler ve haberlerle)
 - Kısa ve orta vadeli olası etkiler; izlenecek sonraki adım (genel kurul tarihi, SPK onayı vb.)
+
+## Fon raporu ve örtüşme
+TEFAS yalnız varlık türünü verir (`get_fund_xray`); hisse adları fonun aylık KAP raporundadır.
+1. `get_kap_disclosures` (symbols: fon kodu, days: 120, query: "Portföy Dağılım") → en yeni rapor. `get_kap_detail` → ek; `save_kap_attachment` (symbol: fon kodu) → `Read`.
+2. Pay olarak raporun **fon toplam değerine göre** (FTD) sütununu kullan; grup içi payla karıştırma. Raporun ait olduğu ayı ve yayın tarihini yaz: rapor aylıktır, bugünkü portföy farklı olabilir.
+3. Örtüşme = ortak hisselerde iki paydan küçük olanların toplamı. Raporlar aynı aya ait değilse belirt.
+4. Okunamayan satırı ya da eksik raporu uydurma, söyle. Fon ya da hisse önerme.

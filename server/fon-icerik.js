@@ -70,3 +70,21 @@ export function lookThrough(items, xrays) {
     .sort((a, b) => b.value - a.value);
   return { total, groups, missing };
 }
+
+export function groupTotals(items) {
+  const m = {};
+  for (const i of items) m[i.group] = (m[i.group] || 0) + i.pct;
+  return Object.entries(m).map(([group, pct]) => ({ group, label: GROUPS[group], pct })).sort((a, b) => b.pct - a.pct);
+}
+
+/** Dönem getirileri (%): dönem başındaki ya da ondan önceki en yakın fiyata göre. O tarihte (10 gün içinde) fiyat yoksa null. */
+export function periodReturns(px) {
+  const last = px.at(-1), out = {};
+  for (const [k, days] of [['m1', 30], ['m3', 91], ['m6', 182], ['y1', 365]]) {
+    const at = last ? last.t - days * 86400_000 : 0;
+    // 1 yıllık seri tam dönem başında başlayabilir: 5 güne kadar sonrası da kabul edilir
+    const base = last && (px.findLast((p) => p.t <= at && at - p.t <= 10 * 86400_000) || px.find((p) => p.t > at && p.t - at <= 5 * 86400_000));
+    out[k] = base ? (last.c / base.c - 1) * 100 : null;
+  }
+  return out;
+}

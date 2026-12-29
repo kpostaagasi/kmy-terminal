@@ -50,6 +50,7 @@ Veri notları: BIST fiyatları ~15 dk gecikmelidir (anlık fiyat için bağlı M
 | Teknik görünüm, destek/direnç, trend | `teknik-analiz` |
 | DCF, içsel değer, Excel modeli | `dcf-degerleme`, `excel-tablo` |
 | KAP taraması, bildirim yorumu | `kap-tarama` |
+| Fonun içindeki hisseler, iki fonun ortak hisseleri | `kap-tarama` (Fon raporu ve örtüşme) |
 | Faaliyet raporu, finansal rapor, sunum PDF'i | `sirket-belgeleri`, `pdf-okuma` |
 | Kurum raporu, hedef fiyat, analist görüşü | `kurum-raporlari`, `pdf-okuma` |
 | Portföy performansı, risk, yoğunlaşma | `portfoy-analizi` |

@@ -119,7 +119,7 @@ export function toolSpecs(notify = () => {}) {
     },
     {
       name: 'get_kap_disclosures', readOnly: true,
-      description: 'KAP bildirimleri (sinyal sınıflı: TEZ, YAPISAL, FINANSAL, KURUMSAL, DIGER). symbols verilirse o şirketlerin bildirimleri; sembolle birlikte days 730 güne kadar (faaliyet raporu, finansal rapor, yatırımcı sunumu geçmişi için), sembolsüz en fazla 31 gün. cls: FR (finansal rapor), ODA (özel durum), DG (diğer), DKB (düzenleyici kurum). query: konu/özet/şirket adında arama (ör. "Faaliyet Raporu", "Sunum", "Değerleme"). İçerik ve ekler için get_kap_detail.',
+      description: 'KAP bildirimleri (sinyal sınıflı: TEZ, YAPISAL, FINANSAL, KURUMSAL, DIGER). symbols verilirse o şirketlerin ya da TEFAS fonlarının bildirimleri (fonun hisseleri: symbols fon kodu, days 120, query "Portföy Dağılım"; fonlarda en çok 1 yıl); sembolle birlikte days 730 güne kadar (faaliyet raporu, finansal rapor, yatırımcı sunumu geçmişi için), sembolsüz en fazla 31 gün. cls: FR (finansal rapor), ODA (özel durum), DG (diğer), DKB (düzenleyici kurum). query: konu/özet/şirket adında arama (ör. "Faaliyet Raporu", "Sunum", "Değerleme"). İçerik ve ekler için get_kap_detail.',
       schema: { symbols: z.array(z.string()).optional(), days: z.number().int().min(1).max(730).optional().describe('varsayılan 3'), cls: z.string().optional(), query: z.string().optional(), signal: z.enum(['TEZ', 'YAPISAL', 'FINANSAL', 'KURUMSAL', 'DIGER']).optional() },
       handler: async ({ symbols, days = 3, cls, query, signal }) => kap.disclosures({ symbols, days, cls, signal, q: query, limit: 80 }),
     },

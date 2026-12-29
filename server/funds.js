@@ -3,7 +3,7 @@
 // Fon fiyatları günde bir kez (akşam) açıklanır; önbellek buna göre tutulur. İstekler sıraya alınır (TEFAS 429 döner).
 import { cacheGet, cachePut } from './db.js';
 import { trFold, trScore } from './fold.js';
-import { breakdown, flow } from './fon-icerik.js';
+import { breakdown, flow, groupTotals, periodReturns } from './fon-icerik.js';
 
 const BASE = 'https://www.tefas.gov.tr/api/funds';
 const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140 Safari/537.36';
@@ -104,6 +104,16 @@ export async function fundProfile(code) {
   }
 }
 
+/** Fonun KAP sayfası (TEFAS'ın verdiği bağlantı). */
+export async function fundKapLink(code) {
+  const key = `tefas:kaplink:${code}`, hit = cacheGet(key, 90 * 24 * 3600_000);
+  if (hit) return hit;
+  const url = (await post('fonProfilBilgiGetir', { fonKodu: code, dil: 'TR' }))[0]?.kapLink;
+  if (!/^https:\/\/www\.kap\.org\.tr\/tr\/fon-bilgileri\//.test(url || '')) return null;
+  cachePut(key, url);
+  return url;
+}
+
 /** Yıllık yönetim ücretleri (tüm fonlar tek yanıtta gelir; haftada bir). Uygulanan oran boş ya da 0 ise içtüzükteki yazılır. */
 async function fundFees(kind) {
   const key = `tefas:fees:${kind}`, hit = cacheGet(key, 7 * 24 * 3600_000);
@@ -141,6 +151,17 @@ export async function fundXray(code) {
   } catch {
     return cacheGet(key, 90 * 24 * 3600_000) || null;
   }
+}
+
+/** Fon karşılaştırma: röntgen + dönem getirileri. Fon olmayan ya da verisi alınamayan kodlar `missing` listesinde döner. */
+export async function compareFunds(codes) {
+  const funds = [], missing = [];
+  for (const c of codes) {
+    const x = await fundXray(c);
+    if (!x) { missing.push(c); continue; }
+    funds.push({ ...x, groups: groupTotals(x.items), returns: periodReturns(await fundPrices(c, '1y').catch(() => [])) });
+  }
+  return { funds, missing };
 }
 
 /** Fon adıyla / koduyla arama (yerel liste üzerinden). Puan evrenle aynı ölçekte. */

@@ -1,6 +1,8 @@
 // KAP (Kamuyu Aydınlatma Platformu) bildirim akışı, sinyal sınıflandırması ve bildirim içeriği.
 // KAP hız sınırı uyguluyor: liste için tek sorgu + en az 2 dk önbellek; 429'da üstel geri çekilme.
 import { cacheGet, cachePut } from './db.js';
+import { fundKapLink } from './funds.js';
+import { isFund } from './market.js';
 
 const LIST_URL = 'https://www.kap.org.tr/tr/api/disclosure/members/byCriteria';
 const MIN_INTERVAL = 120_000;
@@ -175,6 +177,35 @@ export async function companyDisclosures(symbol, days = 365) {
   return items;
 }
 
+// ── Fon bildirimleri ─────────────────────────────────────────
+// KAP'ın kendi fon sayfasının kullandığı uç. Fonun KAP kimliği, TEFAS'ın verdiği KAP sayfasından bir kez okunur.
+/** @param {object} b disclosureBasic */
+export function fundItem(b, code) {
+  // Kurucunun toplu bildirimlerinde stockCode kurucunun kodudur; satır yine istenen fona yazılır
+  return { ...slim({ ...b, subject: b.title, kapTitle: b.companyTitle, stockCodes: code }), fund: code };
+}
+async function fundOid(code) {
+  const key = `kap:fundoid:${code}`, hit = cacheGet(key, 180 * 86400_000);
+  if (hit) return hit;
+  const link = await fundKapLink(code);
+  const oid = link && /generalInfo\\?":\{\\?"objId\\?":\\?"([0-9A-Fa-f]{32})/.exec(await (await kapFetch(link)).text())?.[1];
+  if (!oid) throw new Error(`${code} için KAP fon kaydı bulunamadı`);
+  cachePut(key, oid);
+  return oid;
+}
+export async function fundDisclosures(code, days = 365) {
+  const span = days <= 90 ? 90 : 365, key = `kapf:${code}:${span}`; // KAP en çok 1 yıl verir
+  let items = cacheGet(key, fresh(30 * 60_000));
+  if (!items) {
+    const rows = await (await kapFetch(`https://www.kap.org.tr/tr/api/disclosure/filter/FILTERYFBF/${await fundOid(code)}/ALL/${span}`)).json();
+    if (!Array.isArray(rows)) throw new Error('KAP beklenmeyen bir yanıt döndürdü');
+    items = rows.map((r) => r?.disclosureBasic).filter((b) => b?.disclosureIndex).map((b) => fundItem(b, code)).sort(byNewest);
+    cachePut(key, items);
+  }
+  const from = addDays(iso(new Date()), -days);
+  return items.filter((x) => (x.date || '').slice(0, 10) >= from);
+}
+
 // Son N günün tüm bildirimleri (önbellekli)
 export async function recent(days = 3) {
   const key = `kap:${days}`;
@@ -200,7 +231,13 @@ const ensureSignal = (x) => (x.signal ? x : { ...x, signal: classify(x) });
 // Sembol, sınıf, sinyal ve metin filtresi + sayfalama
 export async function disclosures({ symbols = null, days = 3, cls = null, signal = null, q = null, funds = false, limit = 200, offset = 0 } = {}) {
   let src;
-  if (symbols?.length && days > 7) {
+  // Fonlar ayrı uçtan gelir; şirket sorgusuna karıştırılmaz
+  const fundCodes = [...new Set((symbols || []).map((x) => String(x || '').toUpperCase()))].filter(isFund).slice(0, 15);
+  if (fundCodes.length) symbols = symbols.map((x) => String(x || '').toUpperCase()).filter((x) => !fundCodes.includes(x));
+  const fundItems = []; let fundError = null;
+  for (const c of fundCodes) try { fundItems.push(...await fundDisclosures(c, days)); } catch (e) { fundError = e.message; }
+  if (fundCodes.length && !symbols.length) src = { items: [], stale: false, error: null };
+  else if (symbols?.length && days > 7) {
     // Uzun dönem + sembol: şirket bazlı sorgu (tam geçmiş, piyasa geneli listenin sınırına takılmaz)
     const merged = new Map(); let error = null;
     for (const s of [...new Set(symbols.map((x) => x.toUpperCase()))].slice(0, 15)) {
@@ -210,8 +247,9 @@ export async function disclosures({ symbols = null, days = 3, cls = null, signal
   } else {
     src = await recent(Math.min(days, 31));
   }
-  const { items, stale, error } = src;
-  const set = symbols && symbols.length ? new Set(symbols.map((s) => s.toUpperCase())) : null;
+  const { stale } = src, error = src.error || fundError;
+  const items = fundItems.length ? [...src.items, ...fundItems].sort(byNewest) : src.items;
+  const set = symbols?.length || fundCodes.length ? new Set([...(symbols || []).map((s) => s.toUpperCase()), ...fundCodes]) : null;
   const needle = q ? q.toLocaleLowerCase('tr') : null;
   const out = items.filter((x) => {
     if (set && !x.stocks.some((s) => set.has(s))) return false;

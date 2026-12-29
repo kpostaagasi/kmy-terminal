@@ -1,6 +1,6 @@
 // kmy terminal sunucusu: statik arayüz + REST API + WebSocket (canlı fiyat, ajan, terminal)
 import './boot-redirect.js'; // önce: doğrulanmış yeni sürüm kuruluysa oradan başlar
-import { fundProfile, fundXray, isFundCode } from './funds.js';
+import { compareFunds, fundProfile, fundXray, isFundCode } from './funds.js';
 import { apply as updateApply } from './update-apply.js';
 import { appCsp, REPORT_CSP, mintReportToken, verifyReportToken, reportCors } from './web-security.js';
 import { normalizeYoloPatch } from './yolo.js';
@@ -186,6 +186,7 @@ route('PUT', '/api/settings', async ({ body }) => { const s = putSettings(normal
 route('GET', '/api/quotes', async ({ q }) => market.getQuotes((q.get('symbols') || '').split(',').filter(Boolean)));
 route('GET', '/api/quote/:symbol', async ({ p }) => market.getQuote(p.symbol));
 // TEFAS fon profili (valör, işlem saatleri): işlem penceresinde "Fonun valörü" ipucu için
+route('GET', '/api/funds/compare', async ({ q }) => compareFunds([...new Set((q.get('codes') || '').toUpperCase().split(','))].filter((c) => isFundCode(c) && market.isFund(c)).slice(0, 6)));
 route('GET', '/api/funds/:code/xray', async ({ p }) => { const c = String(p.code).toUpperCase(); return isFundCode(c) && market.isFund(c) ? fundXray(c) : null; });
 route('GET', '/api/portfolio/lookthrough', async () => pf.lookthrough());
 route('GET', '/api/funds/:code/profile', async ({ p }) => (isFundCode(String(p.code).toUpperCase()) ? fundProfile(String(p.code).toUpperCase()) : null));

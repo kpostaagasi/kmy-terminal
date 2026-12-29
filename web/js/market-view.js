@@ -1,6 +1,6 @@
 // kmy terminal sekmesi: ana ekran, sembol sayfaları (özet · finans · skor · değer · karşılaştırma),
 // piyasa sayfaları (tarayıcı · sektör haritası · piyasa özeti) ve alttaki komut satırı
-import { xrayHtml } from './fund-view.js';
+import { xrayHtml, compareHtml } from './fund-view.js';
 import { state, on, emit, api, $, $$, h, esc, md, num, price, pct, cls, compact, dateTR, css, toast, modal, selectSymbol, askAgent, localGet, localSet, timeTR, sqlDate, srcTag, debounce, confirmBox, openPdfViewer, today } from './core.js';
 import { baseOptions, makeChart, palette } from './charts.js';
 import { notify } from './chat.js';
@@ -185,7 +185,7 @@ root.innerHTML = `
 
   <section class="kt-page" data-page="comp" hidden>
     <div class="kt-pagehead"><b id="compSym"></b><span>${t('KARŞILAŞTIRMA')}</span><span class="dim" id="compNote"></span></div>
-    ${panel(t('Sektör emsalleri'), '<div class="table-wrap"><table class="t kt-table" id="compTable"></table></div>', {
+    ${panel(`<span id="compTitle">${t('Sektör emsalleri')}</span>`, '<div class="table-wrap"><table class="t kt-table" id="compTable"></table></div>', {
       extra: `<form class="kt-inline" id="compForm" autocomplete="off"><input id="compAdd" placeholder="${t('SEMBOL EKLE: PGSUS, TAVHL')}" spellcheck="false"><button class="ghost">${t('EKLE')}</button><button type="button" class="ghost" id="compClear" hidden>${t('EKLENENLERİ TEMİZLE')}</button></form>` })}
     ${panel(`${t('Göreli performans')} ${sub(t('1 yıl · başlangıç = 100'))}`, '<div class="chart-box kt-comp-chart"><canvas id="compChart"></canvas></div><div class="kt-note" id="compChartNote"></div>')}
     <div class="kt-disc">${DISCLAIMER}</div>
@@ -1300,7 +1300,17 @@ async function renderComp() {
   try {
     const ctx = await peerContext(s);
     if (!fresh()) return;
-    if (!ctx.fund) { $('#compTable').innerHTML = `<tbody><tr><td class="dim">${t('Karşılaştırma yalnızca BIST hisseleri için yapılır.')}</td></tr></tbody>`; drawCompChart(s, [], fresh); return; }
+    const funds = !ctx.fund && /^[A-Z0-9]{3}$/.test(s) ? await api(`/funds/compare?codes=${enc([s, ...compExtra.filter((x) => x !== s && /^[A-Z0-9]{3}$/.test(x))].slice(0, 6).join(','))}`).catch(() => null) : null;
+    if (!fresh()) return;
+    $('#compTitle').textContent = funds?.funds.length ? t('Fon karşılaştırma') : t('Sektör emsalleri');
+    if (funds?.funds.length) {
+      compRows = [];
+      $('#compNote').textContent = 'TEFAS';
+      $('#compTable').innerHTML = compareHtml(funds);
+      drawCompChart(s, funds.funds.map((x) => x.code).filter((x) => x !== s).slice(0, 4), fresh);
+      return;
+    }
+    if (!ctx.fund) { $('#compTable').innerHTML = `<tbody><tr><td class="dim">${t('Karşılaştırma yalnızca BIST hisseleri ve TEFAS fonları için yapılır.')}</td></tr></tbody>`; drawCompChart(s, [], fresh); return; }
     const peers = [...ctx.secItems].sort((a, b) => (b.mcapMnTL ?? -1) - (a.mcapMnTL ?? -1)).slice(0, 12);
     if (!peers.some((x) => x.code === s)) peers.push({ ...toRow(ctx.fund), code: s });
     const extras = (await Promise.all(compExtra.filter((x) => x !== s && !peers.some((p) => p.code === x)).map((x) => D.fund(x).then((f) => (f ? { ...toRow(f), code: x, extra: true } : null)).catch(() => null)))).filter(Boolean);
