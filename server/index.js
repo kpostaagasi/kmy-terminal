@@ -342,14 +342,21 @@ route('POST', '/api/portfolio/reset', async ({ body }) => {
   pf.resetPortfolio(); broadcast({ t: 'portfolio.changed' }); return { ok: true };
 });
 
-// Finansal Durum (isteğe bağlı modül)
+// Finansal Durum (Ayarlar'dan gizlenebilir)
 const financeToggle = (st) => { broadcast({ t: 'settings', settings: st }); return { enabled: st.financeModule }; };
 route('POST', '/api/finance/enable', async () => financeToggle(finance.enable()));
 route('POST', '/api/finance/disable', async ({ body }) => {
   if (body?.wipe && body.confirm !== 'SIL') throw new Error('Onay metni hatalı');
   return financeToggle(finance.disable({ wipe: !!body?.wipe }));
 });
-route('GET', '/api/finance', async () => finance.overview());
+route('GET', '/api/finance', async ({ q }) => finance.overview(q.get('month') || null));
+route('PUT', '/api/finance/budgets/:category', async ({ p, body, q }) => { finance.setBudget(p.category, body.amount); return finance.overview(q.get('month') || null); });
+route('POST', '/api/finance/spending', async ({ body }) => finance.overview(finance.addSpending(body)));
+route('PUT', '/api/finance/spending/:id', async ({ p, body, q }) => { finance.updateSpending(Number(p.id), body.set); return finance.overview(q.get('month') || null); });
+route('DELETE', '/api/finance/spending/:id', async ({ p, q }) => { finance.removeSpending(Number(p.id)); return finance.overview(q.get('month') || null); });
+route('POST', '/api/finance/import', async ({ body }) => finance.importStatement({ path: body.path, type: body.type }));
+route('POST', '/api/finance/batches/:id/approve', async ({ p }) => finance.overview(finance.approve(Number(p.id))));
+route('DELETE', '/api/finance/batches/:id', async ({ p }) => { finance.discard(Number(p.id)); return finance.overview(); });
 route('PUT', '/api/finance/profile', async ({ body }) => finance.saveProfile(body));
 route('POST', '/api/finance/items/:kind', async ({ p, body }) => finance.save(p.kind, body));
 route('PUT', '/api/finance/items/:kind/:id', async ({ p, body }) => finance.save(p.kind, body, Number(p.id)));

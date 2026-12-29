@@ -176,8 +176,8 @@ export const DEFAULT_SETTINGS = {
   // Açılışta GitHub'daki son sürümü kontrol edip yeni sürüm varsa haber verir (server/guncelleme.js); hiçbir şey indirmez
   updateCheck: true,
   rebalanceRate: null,
-  // Finansal Durum modülü (gelir, gider, borç): isteğe bağlı, varsayılan kapalı (server/finans-db.js)
-  financeModule: false,
+  // Finansal Durum sekmesi: varsayılan görünür, Ayarlar'dan gizlenir (server/finans-db.js)
+  financeModule: true,
   signalTypes: ['golden', 'death', 'high52', 'low52', 'sma200_up', 'sma200_dn'],
 };
 
@@ -285,14 +285,19 @@ export function tx(fn) {
 // Sütun adları doğrudan SQL'e gömülürse istemci `{"x); DROP TABLE ...;--":1}` ile tabloyu silebilir.
 export const BACKUP_TABLES = ['settings', 'watchlist', 'symbols', 'platforms', 'strategies', 'transactions', 'snapshots', 'schedules', 'rebalance_targets', 'signal_state', 'signal_meta', 'signal_log', 'backtest_result', 'data_health'];
 
-// Finansal Durum tabloları yalnız modül açılınca oluşur; yedeğe de yalnız varsa girer
-export const FIN_TABLES = ['fin_profile', 'fin_income_sources', 'fin_expenses', 'fin_debts'];
+// Finansal Durum tabloları ilk kayıtta oluşur; yedeğe de yalnız varsa girer
+export const FIN_TABLES = ['fin_profile', 'fin_income_sources', 'fin_expenses', 'fin_debts', 'fin_budgets', 'fin_rules', 'fin_batches', 'fin_transactions'];
 export function createFinanceTables() {
   db.exec(`
 CREATE TABLE IF NOT EXISTS fin_profile (id INTEGER PRIMARY KEY CHECK (id = 1), emergency_target REAL NOT NULL DEFAULT 0, emergency_current REAL NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS fin_income_sources (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, amount REAL NOT NULL, day INTEGER, regular INTEGER NOT NULL DEFAULT 1);
 CREATE TABLE IF NOT EXISTS fin_expenses (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, amount REAL NOT NULL, day INTEGER);
-CREATE TABLE IF NOT EXISTS fin_debts (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, balance REAL NOT NULL, rate REAL NOT NULL DEFAULT 0, min_payment REAL NOT NULL DEFAULT 0, day INTEGER);`);
+CREATE TABLE IF NOT EXISTS fin_debts (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, balance REAL NOT NULL, rate REAL NOT NULL DEFAULT 0, min_payment REAL NOT NULL DEFAULT 0, day INTEGER);
+CREATE TABLE IF NOT EXISTS fin_budgets (category TEXT PRIMARY KEY, amount REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS fin_rules (merchant TEXT PRIMARY KEY, category TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS fin_batches (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, file TEXT, duplicates INTEGER NOT NULL DEFAULT 0, skipped INTEGER NOT NULL DEFAULT 0, stated REAL, mismatch REAL);
+CREATE TABLE IF NOT EXISTS fin_transactions (id INTEGER PRIMARY KEY AUTOINCREMENT, date TEXT NOT NULL, description TEXT NOT NULL, amount REAL NOT NULL, kind TEXT NOT NULL, category TEXT, batch_id INTEGER, status TEXT NOT NULL DEFAULT 'ok');
+CREATE INDEX IF NOT EXISTS ix_fin_tx_date ON fin_transactions(date);`);
 }
 export const backupTables = () => [...BACKUP_TABLES, ...FIN_TABLES.filter((t) => db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(t))];
 

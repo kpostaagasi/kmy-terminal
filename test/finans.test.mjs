@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 process.env.BORSA_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'kmy-finans-'));
+const WS = process.env.BORSA_WORKSPACE_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'kmy-ws-'));
 const { plan, project, VALIDATE, maskDigits } = await import('../server/finans.js');
 const { db, FIN_TABLES, BACKUP_TABLES, backupTables, restoreBackup, getSettings } = await import('../server/db.js');
 for (const m of ['scheduler', 'signal-watch', 'denetim', 'backtest-run', 'dengeleme-kaynak']) await import(`../server/${m}.js`);
@@ -43,29 +44,31 @@ assert('gider girilmeden plan gösterilmez', !plan({ ...X, expenses: [] }).ready
 assert('uzun numara maskelenir', maskDigits('Kart 5400 1234 5678 9012') === 'Kart •••• 9012' && maskDigits('Kira 2026') === 'Kira 2026');
 assert('geçersiz değerler reddedilir', throws(() => VALIDATE.income({ name: '', amount: 5 })) && throws(() => VALIDATE.income({ name: 'x', amount: -5 })) && throws(() => VALIDATE.expense({ name: 'x', amount: 5, day: 40 })) && throws(() => VALIDATE.debt({ name: 'x', balance: 5, rate: 0 })));
 
-// ── İsteğe bağlı modül ──
+// ── Sekme ve tablolar ──
 const exists = () => FIN_TABLES.filter((t) => db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(t)).length;
-assert('varsayılan kapalı: tablo yok, erişim yok, yedekte yok', exists() === 0 && getSettings().financeModule === false && throws(() => fin.overview()) && throws(() => fin.save('income', { name: 'a', amount: 1 })) && backupTables().length === BACKUP_TABLES.length);
+assert('varsayılan görünür; ilk kayda kadar tablo oluşmaz, yedekte yok', getSettings().financeModule === true && fin.overview().income.length === 0 && exists() === 0 && backupTables().length === BACKUP_TABLES.length);
+fin.disable();
+assert('gizliyken erişim yok', throws(() => fin.overview()) && throws(() => fin.save('income', { name: 'a', amount: 1 })) && throws(() => fin.importStatement({ rows: [{}] })));
 fin.enable();
 fin.save('income', { name: 'Maaş', amount: 40000, regular: true });
 fin.save('expense', { name: 'Kira', amount: 13000, day: 1 });
 let o = fin.save('debt', { name: 'Kart', balance: 5000, rate: 4.25, min_payment: 1000 });
 o = fin.saveProfile({ emergency_target: 45000, emergency_current: 0 });
-assert('açılınca kayıt eklenir ve plan hesaplanır', exists() === 4 && o.plan.extraDebt === 4000 && o.plan.emergency === 22000);
+assert('açılınca kayıt eklenir ve plan hesaplanır', exists() === FIN_TABLES.length && o.plan.extraDebt === 4000 && o.plan.emergency === 22000);
 o = fin.save('debt', { name: 'Kart', balance: 2000, rate: 4.25, min_payment: 1000 }, o.debts[0].id);
 assert('düzenleme', o.debts.length === 1 && o.debts[0].balance === 2000 && throws(() => fin.save('debt', { name: 'x', balance: 1, rate: 1 }, 999)));
 assert('bilinmeyen tür reddedilir', throws(() => fin.save('transactions', { name: 'x', amount: 1 })) && throws(() => fin.remove('constructor', 1)));
 
 const dump = Object.fromEntries(backupTables().map((t) => [t, db.prepare(`SELECT * FROM ${t}`).all()]));
 fin.disable();
-assert('gizlenince veri korunur', throws(() => fin.overview()) && exists() === 4 && fin.enable().financeModule && fin.overview().income.length === 1);
+assert('gizlenince veri korunur', throws(() => fin.overview()) && exists() === FIN_TABLES.length && fin.enable().financeModule && fin.overview().income.length === 1);
 const noFin = Object.fromEntries(Object.entries(dump).filter(([k]) => !FIN_TABLES.includes(k)));
 restoreBackup(noFin);
 assert('finansal veri içermeyen yedek mevcut kayıtları silmez', fin.overview().income.length === 1);
 fin.disable({ wipe: true });
 assert('silince tablolar da kalkar', exists() === 0 && getSettings().financeModule === false);
 restoreBackup(dump);
-assert('yedekten geri gelir', exists() === 4 && fin.overview().debts[0].balance === 2000);
+assert('yedekten geri gelir', exists() === FIN_TABLES.length && fin.overview().debts[0].balance === 2000);
 
 console.log(`\n${pass} geçti, ${fail} başarısız`);
 if (fail) process.exit(1);

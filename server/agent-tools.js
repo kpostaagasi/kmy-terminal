@@ -15,6 +15,8 @@ import * as memory from './memory.js';
 import * as documents from './documents.js';
 import * as research from './research.js';
 import * as feeds from './feeds.js';
+import * as finance from './finans-db.js';
+import { CATEGORIES } from './ekstre.js';
 import crypto from 'node:crypto';
 import { db } from './db.js';
 import { readToken } from './gateway.js';
@@ -232,6 +234,16 @@ export function toolSpecs(notify = () => {}) {
       handler: async (a) => { const r = memory.save(a); notify('memory.changed', r); return r; },
     },
     {
+      name: 'import_statement', readOnly: false,
+      description: 'Kullanıcının sohbete eklediği banka/kredi kartı ekstresindeki hareketleri Finansal Durum sekmesine aktarır. Yalnız kullanıcı istediğinde kullan. CSV/XLSX: dosyayı Read ile OKUMA; yalnız path ve type ver, dosya yerelde okunur. PDF/görsel: Read ile oku, TÜM hareketleri rows olarak ver (path de ver). rows kuralları: amount her zaman pozitif TL; kind: expense = harcama, faiz, ücret; refund = iade; transfer = kart borcu ödemesi, hesaplar arası/yatırım hesabına aktarım; income = gelen para. Devreden borç, dönem borcu, asgari ödeme ve limit satırlarını hareket olarak yazma. Taksitte yalnız bu ekstreye yansıyan tutarı yaz. total: ekstrede yazan dönem içi harcama toplamı (varsa; hesaplama, belgeden al). Okuyamadığın satırı uydurma, kullanıcıya söyle. Kayıtlar onay bekler; bittiğinde kullanıcıya özeti ver ve Finansal Durum sekmesinde kontrol edip onaylamasını söyle.',
+      schema: {
+        path: z.string().optional().describe('<ekler> içindeki yol, ör. uploads/2026-12-29/…'), type: z.enum(['card', 'account']).describe('card = kredi kartı ekstresi, account = banka hesap hareketleri'),
+        name: z.string().optional().describe('Kısa ad, ör. "Garanti kart, Aralık 2026"; kart/hesap numarası yazma'), total: z.number().optional(),
+        rows: z.array(z.object({ date: z.string().describe('YYYY-AA-GG'), description: z.string(), amount: z.number(), kind: z.enum(['expense', 'refund', 'income', 'transfer']), category: z.enum(Object.keys(CATEGORIES)).optional() })).optional(),
+      },
+      handler: async (a) => { const r = finance.importStatement(a); notify('finance.changed', {}); return r; },
+    },
+    {
       name: 'save_report', readOnly: false,
       description: 'Analiz raporunu Raporlar paneline kaydeder. format "html" (tercih edilen; <html> olmadan gövde içeriği verilirse terminalin rapor stili uygulanır; tam belge de verilebilir) veya "md". Grafikler için satır içi SVG kullanılabilir.',
       schema: { title: z.string(), content: z.string(), format: z.enum(['html', 'md']).optional().describe('varsayılan html'), symbols: z.array(z.string()).optional() },
@@ -243,7 +255,7 @@ export function toolSpecs(notify = () => {}) {
 // ── Araç sınıflandırması ve izin kapısı ──────────────────────
 // Kalan her şey salt okunur (readOnly: true).
 // WRITE_TOOLS: veritabanına/portföye/ayara/izleme listesine yazanlar (her zaman onay ister).
-export const WRITE_TOOLS = ['add_transaction', 'set_manual_price', 'update_watchlist', 'save_memory', 'save_report', 'read_broker_report', 'save_kap_attachment'];
+export const WRITE_TOOLS = ['add_transaction', 'set_manual_price', 'update_watchlist', 'save_memory', 'save_report', 'read_broker_report', 'save_kap_attachment', 'import_statement'];
 // FILE_TOOLS: yalnız dosya sistemine yazanlar (WRITE_TOOLS'ın alt kümesi; "düzenlemeleri onayla" modunda serbest).
 export const FILE_TOOLS = ['save_kap_attachment', 'read_broker_report', 'save_report'];
 const WRITES = new Set(WRITE_TOOLS), FILES = new Set(FILE_TOOLS);
@@ -265,6 +277,12 @@ export function authorizeTool(name, { mode = 'default', sessionId = null, via = 
     try { db.prepare('INSERT INTO tool_audit(tool, session_id, via, mode, allowed, reason) VALUES(?,?,?,?,?,?)').run(name, sessionId, via, mode, allow ? 1 : 0, reason); } catch { /* denetim kaydı yazılamadı */ }
   }
   return r;
+}
+
+// Süreç içi (Claude SDK) araçlarda onayı SDK'nın canUseTool'ı sorar ve reddedilen çağrı buraya hiç ulaşmaz.
+// Aynı onayı burada ikinci kez aramak, kullanıcının izin verdiği yazma araçlarını da engelliyordu; yalnız plan modu durdurulur.
+export function authorizeSdkTool(name, ctx) {
+  return ctx.mode === 'plan' || ctx.mode === 'bypassPermissions' ? authorizeTool(name, { ...ctx, via: 'sdk' }) : { allow: true, reason: null };
 }
 
 // Alt süreçlere verilen kısa ömürlü kapsamlı yetki: yalnız araç çağrısı, master gateway
@@ -298,7 +316,7 @@ export function buildBorsaServer(notify, ctx = () => null) {
     instructions: INSTRUCTIONS,
     tools: toolSpecs(notify).map((s) => tool(s.name, s.description, s.schema, async (args) => {
       const c = ctx();
-      if (c) { const g = authorizeTool(s.name, { ...c, via: 'sdk' }); if (!g.allow) return toolError({ message: g.reason }); }
+      if (c) { const g = authorizeSdkTool(s.name, c); if (!g.allow) return toolError({ message: g.reason }); }
       try { return toolResult(await s.handler(args)); } catch (e) { return toolError(e); }
     }, s.readOnly ? { annotations: { readOnlyHint: true } } : undefined)),
   });

@@ -90,7 +90,7 @@ const TOOL_LABELS = {
   get_dividends_history: 'Temettü geçmişi', get_news: 'Haberler', get_kap_disclosures: 'KAP bildirimleri', get_kap_detail: 'KAP bildirim içeriği',
   get_portfolio: 'Portföy', get_portfolio_risk: 'Portföy riski', get_dividend_report: 'Temettü raporu', get_transactions: 'İşlem geçmişi',
   add_transaction: 'İşlem ekleme', set_manual_price: 'Elle fiyat', get_watchlist: 'İzleme listesi', update_watchlist: 'İzleme listesi güncelleme',
-  save_report: 'Rapor kaydetme',
+  save_report: 'Rapor kaydetme', import_statement: 'Ekstre aktarma',
   get_memory: 'Şirket notu', save_memory: 'Şirket notu kaydetme', save_kap_attachment: 'KAP eki indirme', list_documents: 'Belge arşivi',
   get_broker_reports: 'Kurum raporları', read_broker_report: 'Kurum raporu indirme', get_financial_statements: 'Mali tablolar',
   get_market_news: 'Ekonomi haberleri', get_tcmb_rates: 'TCMB kurları', get_tlref: 'TLREF',
@@ -1074,6 +1074,8 @@ async function uploadFiles(files) {
     } catch (e) { toast(`${f.name}: ${tx(e.message)}`, 'err'); }
   }
 }
+// Finansal Durum: PDF ekstre sohbete eklenir, mesaj hazır yazılır; göndermek kullanıcıya kalır
+on('chat:attach', async ({ files, text }) => { emit('rtab', 'chat'); await uploadFiles(files); input.value = text; input.dispatchEvent(new Event('input')); input.focus(); });
 $('#attachBtn').onclick = () => $('#attachFile').click();
 $('#attachFile').onchange = (e) => { uploadFiles([...e.target.files]); e.target.value = ''; };
 root.addEventListener('dragover', (e) => { if ([...(e.dataTransfer?.types || [])].includes('Files')) { e.preventDefault(); foot.classList.add('drop'); } });

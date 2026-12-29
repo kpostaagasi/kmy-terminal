@@ -1,4 +1,5 @@
 // Ayarlar penceresi: Bağlantı, Görünüm, Veri, Sistem, Hakkında (stil: settings.css, kök .stg)
+import { setFinance } from './finance-view.js';
 import { state, on, api, wsCall, emit, $, $$, esc, toast, modal, confirmBox, md, dateTR, connect, debounce, sqlDate, today } from './core.js';
 import { toolLabel } from './chat.js';
 import { t, tx, locale, LANGS, systemLang } from './i18n.js';
@@ -143,7 +144,9 @@ export function openSettings(section = 'genel') {
           + row(t('Terminal sekmesi'), t('Asistan sohbetiyle mi, kabukla mı açılsın'), seg('sUi', [['chat', t('Sohbet')], ['terminal', t('Kabuk')]], s.uiMode === 'terminal' ? 'terminal' : 'chat'))
           + row(t('Kabuk yazı boyutu'), t('8 ile 24 px arası'), `<span class="stg-num"><input id="sTermFont" type="number" min="8" max="24" value="${esc(s.terminalFontSize)}"><i>px</i></span>`)
           + row(t('Temel para birimi'), t('Portföy değerleri TL olarak tutulur; USD karşılığı ayrıca gösterilir'), sel('sBase', [['TRY', t('TL (₺)')]], s.baseCurrency)),
-          t('Yazı ve düzen'));
+          t('Yazı ve düzen'))
+        + card(row(t('Finansal Durum sekmesi'), t('Gelir, gider, bütçe ve borç takibi. Kapatınca sekme gizlenir; verileri koruyabilir ya da silebilirsin.'), toggle('sFin', s.financeModule !== false)), t('Sekmeler'));
+      $('#sFin').onchange = (e) => setFinance(e.target.checked, (on) => { s.financeModule = on; if ($('#sFin')) $('#sFin').checked = on; });
       // Dil: sunucuya kaydet, tarayıcı kopyasını güncelle ve sayfayı yeniden yükle (modüller açılışta bir kez çizilir)
       $('#sLang').onchange = async (e) => {
         const v = e.target.value;
