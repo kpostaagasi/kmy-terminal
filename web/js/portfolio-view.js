@@ -477,6 +477,44 @@ function compareTable(r) {
     <div class="dim" style="font-size:11px;margin-top:6px">${re?.partial ? `${t('Reel sütun {d} tarihine kadardır (TÜFE\'nin açıklandığı son ay); TL ve Dolar sütunları dönem sonuna kadardır.', { d: dateTR(re.through) })} ` : ''}${t('Ölçütler vergi ve masraf öncesidir.')}</div></div>`;
 }
 
+// Stres testi: hazır senaryolar + değiştirilebilir yüzdeler. Senaryodur, tahmin değildir
+let stressShock = localGet('pfStress', { usd: 20, bist: 0, rate: 0 });
+const STRESS_LABEL = { usd: t('Dolar +%20'), bist: t('BIST −%30'), rate: t('Faiz +5 puan') };
+const STRESS_PRESET = { usd: { usd: 20, bist: 0, rate: 0 }, bist: { usd: 0, bist: -30, rate: 0 }, rate: { usd: 0, bist: 0, rate: 5 } };
+const stressCard = () => `<div class="card" style="margin-top:12px" id="stCard"><h3>${t('Stres testi: ya şöyle olursa?')}</h3>
+  <div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end">
+    <span class="seg" id="stPre">${Object.entries(STRESS_LABEL).map(([k, l]) => `<button data-p="${k}">${l}</button>`).join('')}</span>
+    ${[['usd', t('Dolar değişimi (%)'), -90, 500], ['bist', t('BIST değişimi (%)'), -90, 300], ['rate', t('Faiz değişimi (puan)'), -50, 100]].map(([k, l, lo, hi]) => `<div class="field" style="width:150px;margin:0"><label>${l}</label><input type="number" step="any" min="${lo}" max="${hi}" data-st="${k}" value="${esc(stressShock[k])}"></div>`).join('')}
+    <button class="btn sec" id="stRun">${t('Hesapla')}</button></div><div id="stOut" style="margin-top:10px"></div></div>`;
+let stressSeq = 0;
+async function runStress() {
+  const out = $('#stOut'); if (!out) return;
+  const my = ++stressSeq;
+  $$('#stPre button').forEach((b) => b.classList.toggle('active', ['usd', 'bist', 'rate'].every((k) => Number(STRESS_PRESET[b.dataset.p][k]) === Number(stressShock[k]))));
+  let r;
+  try { r = await api(`/portfolio/stress?${new URLSearchParams(stressShock)}`); } catch (e) { if (my === stressSeq) out.innerHTML = `<div class="empty">${esc(tx(e.message))}</div>`; return; }
+  if (my !== stressSeq || !out.isConnected) return;
+  const why = (x) => (x.unmodeled ? t('bu senaryodaki etkisi hesaplanmadı') : x.kind === 'fx' ? t('kurla birlikte hareket eder') : x.kind === 'equity' ? (x.beta == null ? t('BIST’e bağlı') : t('BIST %10 oynarsa yaklaşık %{n} oynar', { n: num(x.beta * 10, 1) })) : x.kind === 'bond' ? t('ortalama vade varsayımı {n} yıl', { n: num(x.duration, 1) }) : t('değişmez'));
+  const notes = [
+    r.missing.length ? `⚠ ${t('Etkisi hesaplanamadı, değişmemiş sayıldı: {s}', { s: r.missing.map((x) => `${tx(x.label)} (${money(x.value)})`).join(', ') })}` : '',
+    r.ignored.equityUsd ? t('Kurun şirketlere etkisi (ihracat geliri, döviz borcu) hesaba katılmadı.') : '',
+    r.ignored.equityRate ? t('Faizin hisse, altın ve dövize etkisi hesaplanmaz. Faiz artışı hisseleri genelde baskılar; bunu görmek için BIST değişimini de gir.') : '',
+    r.assumedDuration ? t('Borçlanma araçları fonunda vade gerçek değer değil, varsayımdır.') : '',
+    t('Bu bir senaryodur, tahmin değildir; geçmişteki ilişkiler krizde değişebilir.'),
+  ].filter(Boolean);
+  out.innerHTML = `<div class="row" style="gap:28px;flex-wrap:wrap">${[[t('Bugünkü değer'), money(r.before), ''], [t('Senaryoda değer'), r.nothing ? '—' : money(r.after), ''], [t('Fark'), r.nothing ? t('hesaplanabilen bir etki yok') : `${money(r.change)} (${pct(r.changePct)})`, r.nothing ? 'dim' : cls(r.change)]].map(([l, v, c]) => `<div><div class="dim" style="font-size:11px">${l}</div><div class="num ${c}" style="font-size:18px">${v}</div></div>`).join('')}</div>
+    ${r.rows.length ? `<div class="table-wrap" style="margin-top:8px"><table class="t"><thead><tr><th>${t('Varlık')}</th><th class="r">${t('Değer')}</th><th class="r">${t('Değişim')}</th><th class="r">${t('Fark')}</th><th>${t('Neden?')}</th></tr></thead><tbody>${r.rows.map((x) => `<tr><td>${esc(tx(x.label))}</td><td class="r num">${money(x.value)}</td><td class="r num ${cls(x.changePct)}">${x.unmodeled ? '—' : pct(x.changePct, 1)}</td><td class="r num ${cls(x.change)}">${x.unmodeled ? '—' : money(x.change)}</td><td class="dim">${esc(why(x))}</td></tr>`).join('')}</tbody></table></div>` : ''}
+    ${notes.map((n) => `<div class="dim" style="font-size:11px;margin-top:4px">${esc(n)}</div>`).join('')}`;
+}
+function bindStress() {
+  const read = () => { for (const i of $$('#stCard [data-st]')) stressShock = { ...stressShock, [i.dataset.st]: i.value === '' ? 0 : Number(i.value) }; };
+  const go = () => { localSet('pfStress', stressShock); runStress(); };
+  $('#stPre').onclick = (e) => { const b = e.target.closest('[data-p]'); if (!b) return; stressShock = { ...STRESS_PRESET[b.dataset.p] }; for (const i of $$('#stCard [data-st]')) i.value = stressShock[i.dataset.st]; go(); };
+  $('#stRun').onclick = () => { read(); go(); };
+  $('#stCard').addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('[data-st]')) { read(); go(); } });
+  runStress();
+}
+
 // Riske katkı: hangi varlık portföyü ne kadar oynatıyor
 function contributionCard(r) {
   const c = r.riskContribution; if (!c) return '';
@@ -547,9 +585,11 @@ async function renderRisk() {
       <div class="card"><h3>${t('Düşüş')}</h3><div class="chart-box md"><canvas id="rDD"></canvas></div></div>
     </div>
     ${contributionCard(r)}
+    ${stressCard()}
     <div class="card" style="margin-top:12px"><h3>${t('Aylık getiriler')}</h3><div id="monthly"></div></div>
     <div class="card" style="margin-top:12px"><h3>${t('Çeyreklik getiri (TWR, %)')}</h3><div class="chart-box sm"><canvas id="rQuarter"></canvas></div></div>
     <p class="muted" style="margin-top:12px">${t(SPK_NOTE)}</p>`;
+  bindStress();
   perfChart($('#rPerf'), 'level', false, riskRange);
   $('#perfMode').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; $$('#perfMode button').forEach((x) => x.classList.toggle('active', x === b)); perfChart($('#rPerf'), b.dataset.m, false, riskRange); };
   makeChart($('#rDD'), { type: 'line', data: { datasets: [{ label: t('Düşüş %'), data: r.drawdown.map((p) => ({ x: p.date, y: p.dd })), borderColor: css('--down'), borderWidth: 1.2, pointRadius: 0, fill: { target: 'origin', below: css('--down') + '22' } }] }, options: baseOptions() });

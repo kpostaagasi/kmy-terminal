@@ -312,6 +312,7 @@ route('GET', '/api/documents/file', async ({ q, res }) => {
 // Portföy
 route('GET', '/api/portfolio', async () => pf.summary());
 route('GET', '/api/portfolio/risk', async ({ q }) => pf.risk({ from: q.get('from') || null, to: q.get('to') || null }));
+route('GET', '/api/portfolio/stress', async ({ q }) => pf.stress({ usd: q.get('usd'), bist: q.get('bist'), rate: q.get('rate') }));
 route('GET', '/api/portfolio/reference', async () => pf.reference());
 route('GET', '/api/portfolio/dividends', async () => pf.dividendReport());
 route('GET', '/api/transactions', async ({ q }) => pf.listTransactions({ symbol: q.get('symbol'), type: q.get('type'), platformId: q.get('platform'), strategyId: q.get('strategy'), from: q.get('from'), to: q.get('to'), limit: Number(q.get('limit') || 1000), offset: Number(q.get('offset') || 0) }));

@@ -16,6 +16,7 @@ import { pickTarget, targetTotals } from './hedef.js';
 import { tcmbRates, tlrefStats, tlrefIndex, tufeHistory } from './feeds.js';
 import { realReturn, usdReturn } from './enflasyon.js';
 import { weeklyGrid, sampleAt, riskContribution, jensenAlpha, inflationSharpe } from './risk-katki.js';
+import { assetKind, weeklyBeta, parseShock, applyShock, PRESETS } from './stres.js';
 
 // qty: miktar etkisi · cash: nakit etkisi · income: gelir niteliği
 export const TX_META = {
@@ -1042,6 +1043,22 @@ async function currentRiskContribution() {
     assets.push({ key: `CASH:${c}`, label: `Nakit ${c}`, weight: cash.filter((x) => x.currency === c).reduce((a, x) => a + x.valueTRY, 0) / total, levels: c === 'TRY' ? null : fx[c] });
   }
   return riskContribution(assets);
+}
+
+/** Stres testi: bugünkü portföye kur, BIST ve faiz şoku. */
+export async function stress(input = {}) {
+  const shock = parseShock(input);
+  const s = await summary();
+  const range = rangeFor(db.prepare('SELECT MIN(date) AS d FROM transactions').get()?.d || new Date().toISOString().slice(0, 10));
+  const grid = weeklyGrid(isoDay(Date.now()));
+  const series = async (sym) => sampleAt(new Map((await getHistory(sym, range, '1d').catch(() => [])).map((b) => [isoDay(b.t), b.c])), grid);
+  const held = s.holdings.filter((h) => h.value > 0).map((h) => ({ key: h.symbol, label: h.symbol, value: h.value, ...assetKind({ ...h, isBist: isBist(h.symbol) && !!universe.stock(h.symbol) }) }));
+  const bench = held.some((h) => h.kind === 'equity') ? await series('XU100') : [];
+  await Promise.all(held.filter((h) => h.kind === 'equity').map(async (h) => { h.beta = weeklyBeta(await series(h.key), bench); }));
+  const cash = {};
+  if (s.totals.cash != null) for (const c of s.cash) if (c.valueTRY) cash[c.currency] = (cash[c.currency] || 0) + c.valueTRY;
+  for (const [c, v] of Object.entries(cash)) held.push({ key: `CASH:${c}`, label: `Nakit ${c}`, value: v, kind: c === 'TRY' ? 'cash' : 'fx' });
+  return { ...applyShock(held, shock), presets: PRESETS };
 }
 
 export async function risk({ from = null, to = null } = {}) {

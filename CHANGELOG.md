@@ -30,6 +30,7 @@
 
 ### Eklenen (risk)
 - Risk sekmesi: alpha (yıllık), enflasyona göre Sharpe ve varlıkların riske katkısı (bugünkü paylar, son 52 hafta; yeterli geçmişi olmayan varlık ayrıca listelenir).
+- Risk sekmesi: stres testi. Hazır senaryolar (dolar +%20, BIST −%30, faiz +5 puan) ve değiştirilebilir yüzdeler (`GET /api/portfolio/stress`). Türü ya da betası belirlenemeyen varlık hesaplanmaz, ayrıca listelenir.
 - 1 yıldan kısa dönemde Sharpe, Sortino, Calmar ve alpha "kısa dönem, yanıltıcı olabilir" uyarısıyla gösterilir.
 
 ### Değişen (getiri)
