@@ -28,6 +28,10 @@
 - MAKRO sayfası (Terminal, kısayol 6): Türkiye ve ABD için 10 gösterge ve açıklama takvimi; önceki ve açıklanan değer, sonraki tarih (Türkiye saati), kısa açıklama. Veri TCMB, TÜİK, BLS, BEA ve Fed'den anahtarsız, düz kodla alınır (`GET /api/macro`); yapay zekâ kullanılmaz. Türkiye işsizlik ve büyüme rakamları TÜİK verisidir, OECD üzerinden alınır; OECD gecikirse son rakam dönemiyle kalır ve TÜİK bültenine bağlantı verilir.
 - BLS yayın tarihleri `server/makro.js` içindeki `BLS_DATES` tablosundadır; yılda bir elle yenilenir.
 
+### Eklenen (risk)
+- Risk sekmesi: alpha (yıllık), enflasyona göre Sharpe ve varlıkların riske katkısı (bugünkü paylar, son 52 hafta; yeterli geçmişi olmayan varlık ayrıca listelenir).
+- 1 yıldan kısa dönemde Sharpe, Sortino, Calmar ve alpha "kısa dönem, yanıltıcı olabilir" uyarısıyla gösterilir.
+
 ### Değişen (getiri)
 - 1 yıldan kısa dönemde yıllık oran (CAGR, XIRR, yıllıklandırılmış getiri) ekranda da asistanda da verilmez.
 

@@ -15,6 +15,7 @@ import * as universe from './universe.js';
 import { pickTarget, targetTotals } from './hedef.js';
 import { tcmbRates, tlrefStats, tlrefIndex, tufeHistory } from './feeds.js';
 import { realReturn, usdReturn } from './enflasyon.js';
+import { weeklyGrid, sampleAt, riskContribution, jensenAlpha, inflationSharpe } from './risk-katki.js';
 
 // qty: miktar etkisi · cash: nakit etkisi · income: gelir niteliği
 export const TX_META = {
@@ -1022,6 +1023,27 @@ async function fullSeries() {
   return series;
 }
 
+/** Bugünkü ağırlıklar ve son 52 haftanın TL getirileriyle riske katkı. Seçili dönemden bağımsızdır. */
+async function currentRiskContribution() {
+  const s = await summary();
+  const total = s.totals.value;
+  if (!(total > 0)) return null;
+  const range = rangeFor(db.prepare('SELECT MIN(date) AS d FROM transactions').get()?.d || new Date().toISOString().slice(0, 10));
+  const grid = weeklyGrid(isoDay(Date.now()));
+  const series = async (sym) => sampleAt(new Map((await getHistory(sym, range, '1d').catch(() => [])).map((b) => [isoDay(b.t), b.c])), grid);
+  const cash = s.totals.cash == null ? [] : s.cash.filter((c) => c.valueTRY);
+  const curs = [...new Set([...s.holdings.map((h) => h.currency), ...cash.map((c) => c.currency)].filter((c) => c && c !== 'TRY'))];
+  const fx = Object.fromEntries(await Promise.all(curs.map(async (c) => [c, await series(`${c}TRY`)])));
+  const assets = await Promise.all(s.holdings.filter((h) => h.value > 0).map(async (h) => {
+    const px = await series(h.symbol), f = fx[h.currency];
+    return { key: h.symbol, label: h.symbol, weight: h.value / total, levels: f ? px.map((v, i) => (v != null && f[i] != null ? v * f[i] : null)) : px };
+  }));
+  for (const c of new Set(cash.map((x) => x.currency))) {
+    assets.push({ key: `CASH:${c}`, label: `Nakit ${c}`, weight: cash.filter((x) => x.currency === c).reduce((a, x) => a + x.valueTRY, 0) / total, levels: c === 'TRY' ? null : fx[c] });
+  }
+  return riskContribution(assets);
+}
+
 export async function risk({ from = null, to = null } = {}) {
   // Beyanname dökümü risk yanıtının içinde gelir: ayrı uç açmadan Risk sekmesinin alt sekmesi beslenir.
   const tax = taxReport(from, to);
@@ -1144,6 +1166,21 @@ export async function risk({ from = null, to = null } = {}) {
   });
   const own = row('Portföy (TWR)', idx);
 
+  // Alpha (yıllık): ana ölçüte göre, alınan piyasa riskinin açıklamadığı getiri. Ölçüt dönemin başını kapsamıyorsa ya da TLREF ise verilmez
+  let alpha = null;
+  if (mainKey && mainKey !== 'TLREF' && beta != null) {
+    const lv = benchLevels[mainKey], i0 = lv.findIndex((x) => x != null), end = lv.findLast((x) => x != null);
+    if (new Date(idx[i0].date) - new Date(idx[0].date) <= 7 * 86400_000) alpha = jensenAlpha({ ret: annRet, bench: (end / lv[i0]) ** (365 / days) - 1, rf, beta });
+  }
+  // Enflasyona göre Sharpe: yıllık reel getiri / volatilite; ikisi de TÜFE'nin açıklandığı son güne kadar
+  let realSharpe = null, realDays = null;
+  if (own.real) {
+    const rr = rets.filter((x) => x.date <= own.real.through).map((x) => x.r);
+    realDays = (new Date(own.real.through) - new Date(own.real.from)) / 86400_000;
+    realSharpe = inflationSharpe({ realPct: own.real.pct, days: realDays, vol: std(rr) * Math.sqrt(annualization(rr.length + 1, realDays)), count: rr.length });
+  }
+  const contribution = await currentRiskContribution().catch(() => null);
+
   // XIRR: dönem başı değer yatırılmış kabul edilir, dönem sonu değer çekilmiş kabul edilir
   const cfs = [{ date: series[0].date, amount: -series[0].value }];
   for (let i = 1; i < series.length; i++) if (series[i].flow) cfs.push({ date: series[i].date, amount: -series[i].flow });
@@ -1176,11 +1213,14 @@ export async function risk({ from = null, to = null } = {}) {
       calmar: maxDD ? annRet / Math.abs(maxDD) : null, maxDrawdownPct: pct(maxDD), currentDrawdownPct: pct(curDD),
       bestMonth: best ? { month: best[0], pct: pct(best[1]) } : null, worstMonth: worst ? { month: worst[0], pct: pct(worst[1]) } : null,
       positiveMonthsPct: mv.length ? (mv.filter(([, v]) => v > 0).length / mv.length) * 100 : null,
+      // shortPeriod: 1 yıldan kısa; Sharpe, Sortino, Calmar ve alpha yıllığa çevrilmiş getiri kullandığı için yanıltıcı olabilir
+      shortPeriod: days < 365, alphaPct: pct(alpha), realSharpe, realSharpeShort: realDays != null && realDays < 365,
       beta, correlation: corr, benchmark: mainKey, benchmarkReturnPct: mainKey ? benchReturns[mainKey]?.returnPct : null,
       riskFreeRatePct: rf * 100, riskFreeSource: rfSource, turnoverPct: pct(turnover),
       bestDayPct: r.length ? pct(Math.max(...r)) : null, worstDayPct: r.length ? pct(Math.min(...r)) : null,
     },
     benchmarks: benchReturns,
+    riskContribution: contribution, // bugünkü ağırlıklar, son 52 hafta
     // real.through: TÜFE'nin açıklandığı son gün; reel sütunun nominali de o güne kadardır (partial = dönem daha uzun)
     realUsd: { portfolio: own, compare, tufeLast: tufe?.at(-1)?.month || null, usdChangePct: own.usd?.usdChangePct ?? null, source: 'TÜFE: TCMB / TÜİK' },
     periods: Object.fromEntries(Object.entries(periods).map(([k, v]) => [k, pct(v)])),

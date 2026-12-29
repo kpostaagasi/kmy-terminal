@@ -477,6 +477,19 @@ function compareTable(r) {
     <div class="dim" style="font-size:11px;margin-top:6px">${re?.partial ? `${t('Reel sütun {d} tarihine kadardır (TÜFE\'nin açıklandığı son ay); TL ve Dolar sütunları dönem sonuna kadardır.', { d: dateTR(re.through) })} ` : ''}${t('Ölçütler vergi ve masraf öncesidir.')}</div></div>`;
 }
 
+// Riske katkı: hangi varlık portföyü ne kadar oynatıyor
+function contributionCard(r) {
+  const c = r.riskContribution; if (!c) return '';
+  const max = Math.max(1, ...c.rows.map((x) => Math.abs(x.contributionPct)));
+  const line = (x) => `<tr><td>${esc(tx(x.label))}</td><td class="r num">${pct(x.weightPct, 1, false)}</td><td class="r num"><b>${pct(x.contributionPct, 1, false)}</b></td>
+    <td style="width:35%"><div style="height:8px;border-radius:2px;width:${(Math.abs(x.contributionPct) / max) * 100}%;background:${x.contributionPct >= 0 ? 'var(--accent)' : 'var(--up)'}"></div></td></tr>`;
+  return `<div class="card" style="margin-top:12px"><h3>${t('Riske katkı')}</h3>${c.rows.length
+    ? `<div class="table-wrap"><table class="t"><thead><tr><th>${t('Varlık')}</th><th class="r">${t('Portföydeki payı')}</th><th class="r">${t('Riske katkısı')}</th><th></th></tr></thead><tbody>${c.rows.map(line).join('')}</tbody></table></div>`
+    : `<div class="empty">${t('Riske katkı için yeterli fiyat geçmişi yok (en az 26 hafta).')}</div>`}
+    ${c.missing.length ? `<div class="dim" style="font-size:11px;margin-top:6px">⚠ ${t('Yeterli fiyat geçmişi olmadığı için hesaba katılmadı: {s}', { s: esc(c.missing.map((x) => `${tx(x.label)} (${pct(x.weightPct, 1, false)})`).join(', ')) })}</div>` : ''}
+    <div class="dim" style="font-size:11px;margin-top:6px">${c.rows.length ? `${t('Portföyün dalgalanmasının yüzde kaçı hangi varlıktan geliyor. Katkısı payından büyükse o varlık portföyü ağırlığından fazla oynatıyor; eksiyse diğerlerini dengeliyor.')} ${t('Bugünkü paylar ve son {n} haftanın fiyatlarıyla hesaplanır; seçili dönemden etkilenmez.', { n: c.weeks })}${c.limitedBy?.length ? ` ${t('Süreyi kısaltan, geçmişi en kısa varlık: {s}.', { s: esc(c.limitedBy.map((x) => tx(x)).join(', ')) })}` : ''}` : ''}</div></div>`;
+}
+
 async function renderRisk() {
   body.innerHTML = `<div class="card" style="margin-bottom:12px"><div class="row">
       <span class="mini-head" style="margin:0">${t('Dönem')}</span>
@@ -506,6 +519,8 @@ async function renderRisk() {
   if (!r.enough) { rb.innerHTML = `<div class="card empty">${t('Seçili dönem için yeterli veri yok. Risk metrikleri için işlem geçmişi ya da içe aktarılmış geçmiş değerler gerekiyor.')}</div>`; return; }
   const m = r.metrics;
   const f2 = (x) => (x == null ? '—' : num(x, 2));
+  // Kısa dönemde oran gizlenmez, uyarıyla gösterilir
+  const short = (v, sub = '', on = m.shortPeriod) => [sub, v != null && on ? `⚠ ${t('kısa dönem, yanıltıcı olabilir')}` : ''].filter(Boolean).join(' · ');
   rb.innerHTML = `<div class="grid g4">
       ${kpi(t('Toplam getiri (TWR)'), pct(m.totalReturnPct), t('{from} – {to} · {n} gün', { from: dateTR(r.start), to: dateTR(r.end), n: r.days }), cls(m.totalReturnPct), t('Zaman ağırlıklı getiri: para giriş ve çıkışlarının etkisi arındırılır'))}
       ${realKpis(r)}
@@ -513,9 +528,11 @@ async function renderRisk() {
       ${kpi('CAGR', m.cagrPct != null ? pct(m.cagrPct) : '—', m.cagrPct != null ? t('yıllık bileşik') : t('1 yıldan kısa: yıllık oran gösterilmez'), cls(m.cagrPct))}
       ${kpi(t('Volatilite (yıllık)'), pct(m.volatilityPct, 1, false))}
       ${kpi(t('En büyük düşüş'), pct(m.maxDrawdownPct), t('güncel düşüş {v}', { v: pct(m.currentDrawdownPct) }), 'down')}
-      ${kpi('Sharpe', f2(m.sharpe), m.riskFreeSource?.startsWith('TLREF') ? t('risksiz faiz %{r} (TLREF ort.)', { r: num(m.riskFreeRatePct, 1) }) : t('risksiz faiz %{r}', { r: num(m.riskFreeRatePct, 1) }), '', m.riskFreeSource ? t('Risksiz faiz: {v}', { v: tx(m.riskFreeSource) }) : '')}
-      ${kpi('Sortino', f2(m.sortino))}
-      ${kpi('Calmar', f2(m.calmar))}
+      ${kpi('Sharpe', f2(m.sharpe), short(m.sharpe, m.riskFreeSource?.startsWith('TLREF') ? t('risksiz faiz %{r} (TLREF ort.)', { r: num(m.riskFreeRatePct, 1) }) : t('risksiz faiz %{r}', { r: num(m.riskFreeRatePct, 1) })), '', m.riskFreeSource ? t('Risksiz faiz: {v}', { v: tx(m.riskFreeSource) }) : '')}
+      ${kpi(t('Sharpe (enflasyona göre)'), f2(m.realSharpe), short(m.realSharpe, m.realSharpe == null ? realNote(r) : '', m.realSharpeShort), '', t('Yıllık reel getiri ÷ volatilite. Eksiyse enflasyonun altında kalınmış demektir.'))}
+      ${kpi('Sortino', f2(m.sortino), short(m.sortino))}
+      ${kpi('Calmar', f2(m.calmar), short(m.calmar))}
+      ${kpi(t('Alpha (yıllık)'), pct(m.alphaPct), short(m.alphaPct, t('ölçüt: {v}', { v: esc(tx(r.benchmarks?.[m.benchmark]?.label || m.benchmark || '—')) })), cls(m.alphaPct), t('Alınan piyasa riskinin açıklamadığı getiri. Artıysa portföy, aynı riskteki ölçütten fazla kazandırmış; eksiyse az kazandırmış.'))}
       ${kpi(t('Beta / korelasyon'), `${f2(m.beta)} / ${f2(m.correlation)}`, t('ölçüt: {v}', { v: esc(tx(r.benchmarks?.[m.benchmark]?.label || m.benchmark || '—')) }))}
       ${kpi(t('Devir hızı (yıllık)'), pct(m.turnoverPct, 0, false), t('min(alış, satış) / ort. değer'))}
       ${kpi(t('En iyi / en kötü ay'), `${m.bestMonth ? pct(m.bestMonth.pct, 1) : '—'} / ${m.worstMonth ? pct(m.worstMonth.pct, 1) : '—'}`, `${m.bestMonth?.month || ''} · ${m.worstMonth?.month || ''}`)}
@@ -529,6 +546,7 @@ async function renderRisk() {
       <div class="card"><h3>${t('Büyüme (başlangıç = 100)')} <span class="seg" id="perfMode"><button data-m="level" class="active">${t('Endeks')}</button><button data-m="value">${t('Değer ₺')}</button></span></h3><div class="row" id="rbenchToggles" style="margin-bottom:6px"></div><div class="chart-box md"><canvas id="rPerf"></canvas></div></div>
       <div class="card"><h3>${t('Düşüş')}</h3><div class="chart-box md"><canvas id="rDD"></canvas></div></div>
     </div>
+    ${contributionCard(r)}
     <div class="card" style="margin-top:12px"><h3>${t('Aylık getiriler')}</h3><div id="monthly"></div></div>
     <div class="card" style="margin-top:12px"><h3>${t('Çeyreklik getiri (TWR, %)')}</h3><div class="chart-box sm"><canvas id="rQuarter"></canvas></div></div>
     <p class="muted" style="margin-top:12px">${t(SPK_NOTE)}</p>`;

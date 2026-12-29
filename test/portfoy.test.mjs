@@ -181,6 +181,8 @@ check('kur değişmediyse dolar getirisi = TL getirisi', RU.usd.pct, M.totalRetu
 const RS = await pf.risk({ from: '2025-01-02', to: '2025-09-30' });
 check('kısa dönem testi geçerli: yeterli veri var, 365 günden kısa', RS.enough && RS.days < 365, true);
 check('1 yıldan kısa dönemde yıllık oran yok (CAGR, XIRR, yıllıklandırılmış)', RS.metrics.cagrPct === null && RS.metrics.xirrPct === null && RS.metrics.annualizedPct === null, true);
+check('kısa dönem: oranlar gizlenmez, işaretlenir', RS.metrics.shortPeriod && RS.metrics.sharpe !== null, true);
+check('1 yıldan uzun dönem işaretlenmez', M.shortPeriod, false);
 
 // CSV içe aktarma: aracı kurum başlıkları, elle eşleştirme ve mükerrer satırı atlama
 const csv = 'Emir Tarihi;Yön;Kıymet;Gerçekleşen Adet;Ort. Fiyat;Kom.;Hesap\n03.02.2025;Alış;ASELS;10;60;1;Kurum C\n04.02.2025;Satış;ASELS;5;65;1;Kurum C\n';
