@@ -4,8 +4,8 @@
 export const INDICATORS = [
   { id: 'tr_cpi', country: 'TR', source: 'TÜİK / TCMB', url: 'https://www.tcmb.gov.tr/wps/wcm/connect/TR/TCMB+TR/Main+Menu/Istatistikler/Enflasyon+Verileri/Tuketici+Fiyatlari' },
   { id: 'tr_rate', country: 'TR', source: 'TCMB', url: 'https://www.tcmb.gov.tr/wps/wcm/connect/TR/TCMB+TR/Main+Menu/Temel+Faaliyetler/Para+Politikasi/Merkez+Bankasi+Faiz+Oranlari/1+Hafta+Repo' },
-  { id: 'tr_unemp', country: 'TR', source: 'TÜİK', url: 'https://veriportali.tuik.gov.tr/', linkOnly: true },
-  { id: 'tr_gdp', country: 'TR', source: 'TÜİK', url: 'https://veriportali.tuik.gov.tr/', linkOnly: true },
+  { id: 'tr_unemp', country: 'TR', source: 'TÜİK / OECD', url: 'https://veriportali.tuik.gov.tr/', bulletin: true },
+  { id: 'tr_gdp', country: 'TR', source: 'TÜİK / OECD', url: 'https://veriportali.tuik.gov.tr/', bulletin: true },
   { id: 'us_cpi', country: 'US', source: 'BLS', url: 'https://www.bls.gov/cpi/' },
   { id: 'us_pce', country: 'US', source: 'BEA', url: 'https://www.bea.gov/data/personal-consumption-expenditures-price-index' },
   { id: 'us_unemp', country: 'US', source: 'BLS', url: 'https://www.bls.gov/cps/' },
@@ -46,6 +46,31 @@ const ny = (date, time) => zonedMs(date, time, 'America/New_York');
 export function tufeValue(rows) {
   const a = rows.at(-1), b = rows.at(-2);
   return { period: a.month, value: a.yearlyPct, monthlyPct: a.monthlyPct, prev: { period: b.month, value: b.yearlyPct } };
+}
+
+// OECD SDMX yanıtı (CSV, tırnaksız sayısal alanlar): başlığa göre satır nesneleri
+function oecdRows(csv) {
+  const [head, ...lines] = String(csv || '').trim().split(/\r?\n/);
+  const cols = head.split(',');
+  if (!['REF_AREA', 'ADJUSTMENT', 'TIME_PERIOD', 'OBS_VALUE'].every((c) => cols.includes(c))) throw new Error('OECD verisi okunamadı');
+  return lines.map((l) => l.split(',')).filter((c) => c.length === cols.length).map((c) => Object.fromEntries(cols.map((k, i) => [k, c[i]])))
+    .filter((r) => r.REF_AREA === 'TUR' && r.OBS_VALUE !== '' && Number.isFinite(Number(r.OBS_VALUE)));
+}
+
+/** OECD: Türkiye işsizlik oranı (15+, mevsim etkisinden arındırılmış; TÜİK manşeti). */
+export function parseOecdUnemp(csv) {
+  const rows = oecdRows(csv).filter((r) => r.MEASURE === 'UNE_LF_M' && r.UNIT_MEASURE === 'PT_LF_SUB' && r.ADJUSTMENT === 'Y' && r.SEX === '_T' && r.AGE === 'Y_GE15' && /^\d{4}-\d{2}$/.test(r.TIME_PERIOD))
+    .map((r) => ({ period: r.TIME_PERIOD, value: r1(Number(r.OBS_VALUE)) })).sort((a, b) => (a.period < b.period ? 1 : -1));
+  if (rows.length < 2 || rows.some((r) => !(r.value > 0 && r.value < 60))) throw new Error('OECD işsizlik verisi okunamadı');
+  return { ...rows[0], prev: rows[1] };
+}
+
+/** OECD: Türkiye GSYH, zincirlenmiş hacim, arındırılmamış → geçen yılın aynı çeyreğine göre % (TÜİK manşeti). */
+export function parseOecdGdp(csv) {
+  const m = new Map(oecdRows(csv).filter((r) => r.TRANSACTION === 'B1GQ' && r.PRICE_BASE === 'L' && r.ADJUSTMENT === 'N' && r.TRANSFORMATION === 'N' && /^\d{4}-Q[1-4]$/.test(r.TIME_PERIOD)).map((r) => [r.TIME_PERIOD, Number(r.OBS_VALUE)]));
+  const out = [...m.keys()].sort().reverse().map((k) => { const base = m.get(`${Number(k.slice(0, 4)) - 1}${k.slice(4)}`); return base > 0 ? { period: k, value: r1((m.get(k) / base - 1) * 100) } : null; });
+  if (!out[0] || !out[1]) throw new Error('OECD GSYH verisi okunamadı');
+  return { ...out[0], prev: out[1] };
 }
 
 /** TCMB 1 hafta repo tablosu: Tarih | borç alma | borç verme. Yalnız değişiklikler listelenir. */
@@ -219,7 +244,7 @@ export function buildMacro({ now, values, releases }) {
   const rel = releases.filter((r) => { const k = `${r.id}|${r.at}`; return seen.has(k) ? false : seen.add(k); }).sort((a, b) => a.at - b.at);
   const indicators = INDICATORS.map((d) => {
     const mine = rel.filter((r) => r.id === d.id), next = mine.find((r) => r.at > now) || null, last = mine.filter((r) => r.at <= now).at(-1) || null;
-    return { ...d, url: (d.linkOnly && last?.url) || d.url, current: cur[d.id] || null, next: next && { at: next.at, period: next.period }, last: last && { at: last.at, period: last.period } };
+    return { ...d, url: (d.bulletin && last?.url) || d.url, current: cur[d.id] || null, next: next && { at: next.at, period: next.period }, last: last && { at: last.at, period: last.period } };
   });
   const events = rel.filter((r) => r.at >= now - 14 * DAY && r.at <= now + 60 * DAY).map((r) => {
     const d = INDICATORS.find((x) => x.id === r.id), v = cur[r.id];
@@ -231,7 +256,7 @@ export function buildMacro({ now, values, releases }) {
       // Yalnız dönemi (ABD büyümesinde tahmin sırası da) tutan değer "açıklanan" sayılır
       if (v.period === r.period && (r.estimate == null || r.estimate === v.estimate)) { actual = v.value; previous = v.prev?.value ?? null; }
     } else if (v && !rel.some((x) => x.id === r.id && x.at > now && x.at < r.at) && v.period !== r.period) previous = v.value;
-    return { id: r.id, country: d.country, at: r.at, period: r.period, estimate: r.estimate || null, actual, previous, url: r.url || d.url, linkOnly: !!d.linkOnly };
+    return { id: r.id, country: d.country, at: r.at, period: r.period, estimate: r.estimate || null, actual, previous, url: r.url || d.url };
   });
   return { now, indicators, events };
 }

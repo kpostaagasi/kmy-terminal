@@ -25,7 +25,7 @@
 - Risk sekmesi ve Özet şeridi: reel (TÜFE'den arındırılmış) ve dolar bazında getiri; BIST 100, gram altın, TLREF ve seçili ölçütlerle TL / Reel / Dolar karşılaştırma tablosu. Reel getiri TÜFE'nin açıklandığı son güne kadar hesaplanır ve bu tarih yazılır.
 
 ### Eklenen (makro)
-- MAKRO sayfası (Terminal, kısayol 6): Türkiye ve ABD için 10 gösterge ve açıklama takvimi; önceki ve açıklanan değer, sonraki tarih (Türkiye saati), kısa açıklama. Veri TCMB, TÜİK, BLS, BEA ve Fed'den anahtarsız, düz kodla alınır (`GET /api/macro`); yapay zekâ kullanılmaz. Türkiye işsizlik ve büyümesinde yalnız tarih ve TÜİK bağlantısı var.
+- MAKRO sayfası (Terminal, kısayol 6): Türkiye ve ABD için 10 gösterge ve açıklama takvimi; önceki ve açıklanan değer, sonraki tarih (Türkiye saati), kısa açıklama. Veri TCMB, TÜİK, BLS, BEA ve Fed'den anahtarsız, düz kodla alınır (`GET /api/macro`); yapay zekâ kullanılmaz. Türkiye işsizlik ve büyüme rakamları TÜİK verisidir, OECD üzerinden alınır; OECD gecikirse son rakam dönemiyle kalır ve TÜİK bültenine bağlantı verilir.
 - BLS yayın tarihleri `server/makro.js` içindeki `BLS_DATES` tablosundadır; yılda bir elle yenilenir.
 
 ### Değişen (getiri)

@@ -19,6 +19,9 @@ assert('BLS hata yanıtı reddedilir', throws(() => m.parseBls({ status: 'REQUES
 eq('PCE', m.parseBeaPce(f.pce), { period: '2026-11', value: 3.8, prev: { period: '2026-10', value: 3.9 } });
 eq('ABD büyüme', m.parseBeaGdp(f.gdp), { period: '2026-Q3', value: 4.3, estimate: 3, prev: { period: '2026-Q2', value: 2.2 } });
 assert('PCE sayfası büyüme diye okunmaz', throws(() => m.parseBeaGdp(f.pce)) && throws(() => m.parseBeaPce(f.gdp)));
+eq('Türkiye işsizlik (OECD): TÜİK bülteniyle aynı, %8,3 / %8,4', m.parseOecdUnemp(f.oecdUnemp), { period: '2026-10', value: 8.3, prev: { period: '2026-09', value: 8.4 } });
+eq('Türkiye büyüme (OECD): TÜİK bülteniyle aynı, %3,0 / %2,2', m.parseOecdGdp(f.oecdGdp), { period: '2026-Q3', value: 3, prev: { period: '2026-Q2', value: 2.2 } });
+assert('OECD: boş ya da yanlış seri reddedilir', throws(() => m.parseOecdUnemp('NoResultsFound')) && throws(() => m.parseOecdUnemp(f.oecdGdp)) && throws(() => m.parseOecdGdp(f.oecdUnemp)));
 eq('TCMB faizi: son değişiklik', m.parseTcmbRate(f.tcmb).at(-1), { date: '2026-10-23', rate: 36 });
 const fed = m.parseFedTarget(f.effr);
 eq('Fed aralığı', fed.changes.at(-1), { date: '2026-12-10', from: 4, to: 4.25 });
@@ -49,7 +52,7 @@ assert('rakam değişmediyse 15 dakikada bir yoklar', m.refreshDue({ fetchedAt: 
 assert('yeni rakam gelince sık yoklama durur', !m.refreshDue({ fetchedAt: now - 30 * 60_000, changedAt: now - 30 * 60_000 }, rel, now));
 
 // ── Birleştirme ──
-const values = { tr_cpi: { period: '2026-11', value: 30.08, monthlyPct: 1, prev: { period: '2026-10', value: 31 } }, tr_rate: { history: m.parseTcmbRate(f.tcmb).slice(-12) }, ...bls, us_pce: m.parseBeaPce(f.pce), us_gdp: m.parseBeaGdp(f.gdp), us_rate: { history: fed } };
+const values = { tr_unemp: m.parseOecdUnemp(f.oecdUnemp), tr_gdp: m.parseOecdGdp(f.oecdGdp), tr_cpi: { period: '2026-11', value: 30.08, monthlyPct: 1, prev: { period: '2026-10', value: 31 } }, tr_rate: { history: m.parseTcmbRate(f.tcmb).slice(-12) }, ...bls, us_pce: m.parseBeaPce(f.pce), us_gdp: m.parseBeaGdp(f.gdp), us_rate: { history: fed } };
 const releases = [...tuik, ...bd, ...bea, ...fomc, ...m.ppkDates([{ type: 'ppk_karar', date: '2027-01-21' }, { type: 'ppk_ozet', date: '2027-01-28' }])];
 const out = m.buildMacro({ now: T('2026-12-29T12:00:00Z'), values, releases });
 const ind = (id) => out.indicators.find((x) => x.id === id), ev = (id, p) => out.events.find((x) => x.id === id && (p === undefined || x.period === p));
@@ -58,7 +61,10 @@ eq('sıradaki PPK 21 Ocak 14.00', ind('tr_rate').next.at, T('2027-01-21T14:00:00
 eq('geçmiş PCE açıklaması: değer ve önceki', [ev('us_pce', '2026-11').actual, ev('us_pce', '2026-11').previous], [3.8, 3.9]);
 eq('gelecek PCE: açıklanan boş, önceki son değer', [ev('us_pce', '2026-12').actual, ev('us_pce', '2026-12').previous], [null, 3.8]);
 eq('iki sonraki PCE için önceki henüz bilinmez', ev('us_pce', '2027-01').previous, null);
-eq('TÜİK işsizlik: rakam uydurulmaz, bağlantı verilir', [ind('tr_unemp').current, ev('tr_unemp').actual, ev('tr_unemp').linkOnly], [null, null, true]);
+eq('Türkiye işsizlik: son değer ve bekleyen açıklama', [ind('tr_unemp').current.value, ev('tr_unemp', '2026-11').previous, ev('tr_unemp', '2026-11').actual], [8.3, 8.3, null]);
+const lag = m.buildMacro({ now: T('2026-12-30T12:00:00Z'), values, releases });
+const lagInd = lag.indicators.find((x) => x.id === 'tr_unemp');
+eq('TÜİK açıkladı, OECD gecikti: eski rakam yeni diye gösterilmez', [lagInd.current.period, lagInd.last.period, lag.events.find((x) => x.id === 'tr_unemp' && x.period === '2026-11').actual], ['2026-10', '2026-11', null]);
 assert('olaylar zamana göre sıralı', out.events.every((e, i, a) => !i || a[i - 1].at <= e.at));
 const dec = m.buildMacro({ now: T('2026-12-12T12:00:00Z'), values, releases }).events.find((x) => x.id === 'us_rate' && x.at < T('2026-12-12'));
 eq('Fed 9 Aralık kararı: 3,75–4,00 → 4,00–4,25', [dec.previous, dec.actual], [[3.75, 4], [4, 4.25]]);

@@ -4,7 +4,7 @@ import { cacheGet, cachePut } from './db.js';
 import { tufeHistory } from './feeds.js';
 import { tcmbEvents } from './takvim-kaynak.js';
 import { istanbulToday } from './takvim.js';
-import { INDICATORS, tufeValue, parseTcmbRate, parseFedTarget, parseBls, parseBeaPce, parseBeaGdp, parseTuikDates, blsDates, parseBeaDates, parseFomc, ppkDates, refreshDue, buildMacro } from './makro.js';
+import { INDICATORS, tufeValue, parseTcmbRate, parseFedTarget, parseBls, parseBeaPce, parseBeaGdp, parseOecdUnemp, parseOecdGdp, parseTuikDates, blsDates, parseBeaDates, parseFomc, ppkDates, refreshDue, buildMacro } from './makro.js';
 
 const DAY = 86400_000, KEEP = 3650 * DAY, BACKOFF = 10 * 60_000;
 const url = (id) => INDICATORS.find((x) => x.id === id).url;
@@ -58,7 +58,12 @@ async function allDates(today) {
 
 // ── Değerler ──
 // BLS anahtarsız kullanımda günde 25 sorguya izin verir: üç seri tek sorguda, açıklama günü yarım saatte bir
+// OECD (TÜİK verisi, anahtarsız): saatte en çok 60 indirme
+// Accept-Language açıkça verilir: fetch'in varsayılan başlığıyla OECD sunucusu 500 döndürüyor
+const oecd = async (path) => (await get(`https://sdmx.oecd.org/public/rest/data/${path}`, { headers: { Accept: 'application/vnd.sdmx.data+csv', 'Accept-Language': 'en' } })).text();
 const SOURCES = [
+  { key: 'tr_unemp', ids: ['tr_unemp'], retryMs: 30 * 60_000, load: async () => ({ tr_unemp: parseOecdUnemp(await oecd('OECD.SDD.TPS,DSD_LFS@DF_IALFS_UNE_M,/TUR..._Z.Y._T.Y_GE15..M?lastNObservations=6')) }) },
+  { key: 'tr_gdp', ids: ['tr_gdp'], retryMs: 30 * 60_000, load: async () => ({ tr_gdp: parseOecdGdp(await oecd('OECD.SDD.NAD,DSD_NAMAIN1@DF_QNA,/Q.N.TUR.S1..B1GQ.......?lastNObservations=8')) }) },
   { key: 'tufe', ids: ['tr_cpi'], load: async () => ({ tr_cpi: tufeValue(await tufeHistory({ maxAgeMs: 0 })) }) },
   { key: 'tcmb', ids: ['tr_rate'], load: async () => ({ tr_rate: { history: parseTcmbRate(await (await get(url('tr_rate'))).text()).slice(-12) } }) },
   { key: 'bls', ids: ['us_cpi', 'us_unemp', 'us_nfp'], retryMs: 30 * 60_000, load: async () => {

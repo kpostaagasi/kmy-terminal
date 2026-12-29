@@ -42,10 +42,12 @@ const link = (u, label) => `<a href="${esc(u)}" target="_blank" rel="noopener">$
 function indicatorRow(x) {
   const c = x.current, rate = x.id.endsWith('_rate');
   const sub = !c ? '' : rate ? t('{d} tarihinden beri', { d: dateTR(c.since) }) : `${per(c.period)}${x.id === 'tr_cpi' ? ` · ${t('aylık {v}', { v: val(x.id, c.monthlyPct) })}` : ''}${x.id === 'us_gdp' ? ` · ${EST[c.estimate]}` : ''}`;
-  const now = c ? `<b class="num">${val(x.id, c.value)}</b><div class="dim mk-s">${esc(sub)}</div>` : x.linkOnly ? `${link(x.url, t('TÜİK’te gör'))}${x.last ? `<div class="dim mk-s">${esc(per(x.last.period))}</div>` : ''}` : `<span class="dim">${t('alınamadı')}</span>`;
+  const now = c ? `<b class="num">${val(x.id, c.value)}</b><div class="dim mk-s">${esc(sub)}</div>` : `<span class="dim">${t('alınamadı')}</span>${x.bulletin ? `<div class="mk-s">${link(x.url, t('TÜİK’te gör'))}</div>` : ''}`;
+  // TÜİK yeni dönemi açıkladı ama OECD henüz işlemediyse eski rakam dönemiyle kalır, bültene bağlantı verilir
+  const newer = x.bulletin && c && x.last?.period > c.period ? `<div class="mk-s">${link(x.url, t('{p} açıklandı: TÜİK’te gör', { p: per(x.last.period) }))}</div>` : '';
   const warn = x.error && c ? `<div class="dim mk-s" title="${esc(tx(x.error))}">⚠ ${t('yenilenemedi; son kayıt {d}', { d: when(x.fetchedAt) })}</div>` : '';
   return `<tr><td class="kt-wrap"><b>${NAMES[x.id]}</b><div class="dim mk-s">${MEANING[x.id]}</div></td>
-    <td class="r">${now}${warn}</td>
+    <td class="r">${now}${newer}${warn}</td>
     <td class="r">${c?.prev ? `<span class="num">${val(x.id, c.prev.value)}</span><div class="dim mk-s">${esc(per(c.prev.period))}</div>` : '<span class="dim">—</span>'}</td>
     <td class="r">${x.next ? `<span class="num">${when(x.next.at)}</span><div class="dim mk-s">${esc(per(x.next.period))}</div>` : `<span class="dim">${t('tarih henüz yayımlanmadı')}</span>`}</td>
     <td class="r">${link(x.url, x.source)}</td></tr>`;
@@ -67,13 +69,14 @@ export async function loadMacro(host, isVisible) {
   const bad = Object.keys(r.dateErrors);
   const future = r.events.filter((e) => e.at > r.now), past = r.events.filter((e) => e.at <= r.now).reverse();
   const evTable = (list) => `<div class="table-wrap"><table class="t mk-t"><thead><tr><th>${t('Türkiye saati')}</th><th>${t('Ülke')}</th><th>${t('Gösterge')}</th><th class="r">${t('Önceki')}</th><th class="r">${t('Açıklanan')}</th></tr></thead><tbody>${list.map((e) => eventRow(e, r.now)).join('')}</tbody></table></div>`;
+  const oecdAt = r.indicators.find((x) => x.id === 'tr_unemp')?.fetchedAt;
   const blsAt = r.indicators.find((x) => x.id === 'us_cpi')?.fetchedAt;
   host.innerHTML = `${bad.length ? `<div class="kt-note">${t('Bazı yayın tarihleri yenilenemedi: {s}', { s: bad.map((x) => x.toUpperCase()).join(', ') })}</div>` : ''}
     ${table('TR')}${table('US')}
     <div class="kt-mini-h" style="margin-top:14px">${t('Yaklaşan açıklamalar')} · ${future.length}</div>${evTable(future)}
     ${past.length ? `<div class="kt-mini-h" style="margin-top:14px">${t('Son iki hafta')} · ${past.length}</div>${evTable(past)}` : ''}
     <div class="dim" style="font-size:11px;margin-top:10px">${t('Piyasa beklentisi bu ekranda yok; Trading Economics takviminden bakabilirsin:')} ${link('https://tradingeconomics.com/calendar', 'tradingeconomics.com/calendar')}. ${t('“Bu ne demek?” açıklamaları genel eğilimi anlatır; piyasa her zaman böyle tepki vermez.')}</div>
-    <div class="dim" style="font-size:11px;margin-top:4px">${t('Kaynaklar: TÜİK, TCMB, BLS, BEA, Fed.')} ${blsAt ? t('BLS verisi {d} tarihinde alındı.', { d: when(blsAt) }) : ''} BLS.gov cannot vouch for the data or analyses derived from these data after the data have been retrieved from BLS.gov.</div>
+    <div class="dim" style="font-size:11px;margin-top:4px">${t('Kaynaklar: TÜİK, TCMB, OECD, BLS, BEA, Fed.')} ${oecdAt ? t('Türkiye işsizlik ve büyüme: TÜİK verisi, OECD Data Explorer üzerinden (CC BY 4.0), {d} tarihinde alındı.', { d: when(oecdAt) }) : ''} ${blsAt ? t('BLS verisi {d} tarihinde alındı.', { d: when(blsAt) }) : ''} BLS.gov cannot vouch for the data or analyses derived from these data after the data have been retrieved from BLS.gov.</div>
     <p class="muted" style="margin-top:10px">${t(SPK_NOTE)}</p>`;
   // Sayfa açık kaldıkça yenilenir; hangi kaynağa gidileceğine sunucu karar verir
   clearInterval(timer);
