@@ -4,6 +4,7 @@ import { baseOptions, makeChart, doughnut, palette } from './charts.js';
 import { SPK_NOTE } from './notes.js';
 import { t, tx, lang, locale } from './i18n.js';
 import { renderRebalance } from './rebalance-view.js';
+import { lookthroughHtml } from './fund-view.js';
 
 const root = $('#view-portfolio');
 const TABS = [['ozet', t('Özet')], ['varliklar', t('Varlıklar')], ['pozisyonlar', t('Pozisyonlar ve nakit')], ['islemler', t('İşlemler')], ['dagilim', t('Dağılım')], ['dengeleme', t('Dengeleme')], ['temettu', t('Temettü')], ['risk', t('Risk')], ['aktar', t('İçe aktar')], ['ayarlar', t('Ayarlar')]];
@@ -408,8 +409,13 @@ function renderDist() {
     <div class="card strip" style="margin-bottom:12px" title="${esc(t('Altın, döviz, kripto, emtia, döviz cinsi hisseler ve döviz nakit: TL’nin değer kaybına karşı doğal koruma sağlayan kısım'))}">
       ${t('TL dışı (korunaklı) pay {p}', { p: `<b>${num(d.nonTl?.pct || 0, 1)}%</b>` })} <span class="dim">(${money(d.nonTl?.value || 0)})</span> · ${t('TL varlıklar {p}', { p: `${num(100 - (d.nonTl?.pct || 0), 1)}%` })}
       <div class="bar" style="margin-top:6px;display:flex"><i style="width:${Math.min(d.nonTl?.pct || 0, 100)}%;background:var(--accent)"></i></div></div>
+    <div id="dLook"></div>
     <div class="grid g2">${block('dAsset', t('Varlık sınıfı'), byAsset)}${block('dSector', t('Sektörler'), bySector)}${block('dCur', t('Para birimi maruziyeti'), byCur)}${block('dCountry', t('Ülke / piyasa'), byCountry)}${block('dPlat', t('Platformlar'), d.byPlatform)}</div>
     <div class="card" style="margin-top:12px"><h3>${t('Sembol ağırlıkları')}</h3><div class="chart-box md"><canvas id="dSym"></canvas></div></div>`;
+  if (data.holdings.some((h) => ['fund', 'etf'].includes(h.asset_type))) {
+    $('#dLook').innerHTML = `<div class="card dim" style="margin-bottom:12px">${t('Fonların içeriği TEFAS’tan alınıyor…')}</div>`;
+    api('/portfolio/lookthrough').then((x) => { if ($('#dLook')) $('#dLook').innerHTML = lookthroughHtml(x); }).catch((e) => { if ($('#dLook')) $('#dLook').innerHTML = `<div class="card dim" style="margin-bottom:12px">${esc(tx(e.message))}</div>`; });
+  }
   doughnut($('#dAsset'), byAsset); doughnut($('#dSector'), bySector); doughnut($('#dCur'), byCur); doughnut($('#dCountry'), byCountry); doughnut($('#dPlat'), d.byPlatform);
   const colors = palette();
   makeChart($('#dSym'), { type: 'bar', data: { labels: d.bySymbol.map((x) => keyLabel(x.key)), datasets: [{ label: t('Ağırlık %'), data: d.bySymbol.map((x) => x.pct), backgroundColor: d.bySymbol.map((_, i) => colors[i % colors.length]) }] }, options: baseOptions({ time: false }) });

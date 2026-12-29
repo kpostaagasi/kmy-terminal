@@ -85,7 +85,7 @@ const TOOL_LABELS = {
   Glob: 'Dosya aranıyor', Grep: 'İçerik aranıyor', Bash: 'Komut çalıştırılıyor', shell: 'Komut çalıştırılıyor', WebSearch: 'Web araması', WebFetch: 'Web sayfası alınıyor',
   Task: 'Alt asistan başlatılıyor', Agent: 'Alt asistan başlatılıyor', TodoWrite: 'Görev listesi güncelleniyor', Skill: 'Beceri yükleniyor', ToolSearch: 'Araç aranıyor',
   AskUserQuestion: 'Soru soruluyor', ExitPlanMode: 'Plan hazırlandı',
-  get_quotes: 'Fiyatlar', get_history: 'Fiyat geçmişi', technical_analysis: 'Teknik analiz', signal_scan: 'Sinyal taraması', get_fundamentals: 'Temel veriler',
+  get_quotes: 'Fiyatlar', get_fund_xray: 'Fon röntgeni', get_history: 'Fiyat geçmişi', technical_analysis: 'Teknik analiz', signal_scan: 'Sinyal taraması', get_fundamentals: 'Temel veriler',
   screen_stocks: 'Hisse tarama', get_corporate_actions: 'Temettü / sermaye takvimi', search_symbol: 'Sembol arama', market_overview: 'Piyasa özeti',
   get_dividends_history: 'Temettü geçmişi', get_news: 'Haberler', get_kap_disclosures: 'KAP bildirimleri', get_kap_detail: 'KAP bildirim içeriği',
   get_portfolio: 'Portföy', get_portfolio_risk: 'Portföy riski', get_dividend_report: 'Temettü raporu', get_transactions: 'İşlem geçmişi',

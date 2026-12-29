@@ -39,6 +39,10 @@
 - Ekstre yükleme: CSV, XLS ve XLSX yerelde okunur (Garanti BBVA ve İş Bankası hesap hareketleri düzenleri dahil); kendi hesapların arası aktarım seçimi hatırlanır; PDF ve fotoğrafı sohbet asistanı okur (`import_statement`). Hareketler onaylanınca bütçeye girer; mükerrerler atlanır, ekstre toplamıyla fark bildirilir, onayda yüklenen kopya silinir.
 - Ayarlar › Görünüm'den gizlenir; veriler korunur ya da silinir. Tablolar ilk kayıtta oluşur, yedeğe dahildir.
 
+### Eklenen (fon röntgeni)
+- Portföy › Dağılım: fonların içi dahil gerçek dağılım ve her fon için röntgen kartı (içerik, son 4 haftanın net para girişi, yatırımcı sayısı, yönetim ücreti, risk değeri). Terminal'de fon açılınca da görünür. Kaynak TEFAS, günlük.
+- Asistan aracı `get_fund_xray`.
+
 ### Düzeltilen (asistan)
 - Sohbette izin verilen yazma araçları (işlem ekleme dahil) ikinci bir izin kapısında reddediliyordu.
 

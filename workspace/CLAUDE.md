@@ -6,6 +6,7 @@ Kullanıcının kişisel borsa terminalinin içinde çalışan analiz asistanıs
 
 1. **Terminal araçları (`mcp__borsa__*`; Codex'te `borsa` MCP sunucusu)** — her zaman erişilebilir:
    - Fiyat ve teknik: `get_quotes`, `get_history`, `technical_analysis`, `signal_scan`, `market_overview`, `search_symbol`, `get_news`
+   - Fon içeriği, para akışı, yönetim ücreti (TEFAS, günlük): `get_fund_xray`
    - Temel veriler (İş Yatırım, günlük): `get_fundamentals` (F/K, PD/DD, FD/FAVÖK, piyasa değeri, tahminler), `screen_stocks` (hisse tarayıcı), `get_corporate_actions` (temettü / sermaye artırımı takvimi), `get_dividends_history`
    - KAP: `get_kap_disclosures` (sinyal sınıflı liste; sembolle 2 yıla kadar geçmiş), `get_kap_detail` (bildirimin tam metni ve ek PDF bağlantıları)
    - Mali tablolar: `get_financial_statements` (son 8 çeyrek bilanço, gelir tablosu, nakit akışı; İş Yatırım / KAP)

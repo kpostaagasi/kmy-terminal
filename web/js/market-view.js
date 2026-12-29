@@ -1,5 +1,6 @@
 // kmy terminal sekmesi: ana ekran, sembol sayfaları (özet · finans · skor · değer · karşılaştırma),
 // piyasa sayfaları (tarayıcı · sektör haritası · piyasa özeti) ve alttaki komut satırı
+import { xrayHtml } from './fund-view.js';
 import { state, on, emit, api, $, $$, h, esc, md, num, price, pct, cls, compact, dateTR, css, toast, modal, selectSymbol, askAgent, localGet, localSet, timeTR, sqlDate, srcTag, debounce, confirmBox, openPdfViewer, today } from './core.js';
 import { baseOptions, makeChart, palette } from './charts.js';
 import { notify } from './chat.js';
@@ -148,7 +149,7 @@ root.innerHTML = `
     <div class="kt-grid kt-g3">
       ${panel(t('İstatistikler'), '<div class="stats" id="stats"></div>')}
       ${panel(t('Teknik görünüm'), '<div id="tech"></div>')}
-      ${panel(`${t('Temel veriler')} <span class="dim" id="fundNote"></span>`, '<div id="fund"></div>')}
+      ${panel(`<span id="fundTitle">${t('Temel veriler')}</span> <span class="dim" id="fundNote"></span>`, '<div id="fund"></div>')}
     </div>
     </div>
     <div class="kt-stack kt-sg" data-sg="news" hidden>
@@ -596,10 +597,14 @@ function renderSum() {
   $('#fund').innerHTML = SKEL;
   $('#divs').innerHTML = SKEL;
   $('#fundNote').textContent = '';
+  $('#fundTitle').textContent = t('Temel veriler');
   D.fund(s).then((f) => {
     if (!fresh()) return;
     if (!f) {
       $('#fund').innerHTML = dimMsg(t('Temel veriler yalnızca BIST hisseleri için var.'));
+      if (/^[A-Z0-9]{3}$/.test(s)) {
+        api(`/funds/${enc(s)}/xray`).then((x) => { if (!fresh() || !x) return; $('#fundTitle').textContent = t('Fon röntgeni'); $('#fundNote').textContent = `TEFAS · ${x.category || ''}`; $('#fund').innerHTML = xrayHtml(x); }).catch(() => {});
+      }
       loadYahooDividends(s, fresh);
       return;
     }

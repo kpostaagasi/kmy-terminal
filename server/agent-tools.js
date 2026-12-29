@@ -15,6 +15,7 @@ import * as memory from './memory.js';
 import * as documents from './documents.js';
 import * as research from './research.js';
 import * as feeds from './feeds.js';
+import { fundXray, isFundCode } from './funds.js';
 import * as finance from './finans-db.js';
 import { CATEGORIES } from './ekstre.js';
 import crypto from 'node:crypto';
@@ -53,6 +54,17 @@ export function toolSpecs(notify = () => {}) {
       description: 'BIST 100 (veya verilen semboller) için sinyal taraması: RSI aşırı alım/satım, altın/ölüm kesişimi, 52 hafta zirve/dip, hacim patlaması, SMA200 kırılımı.',
       schema: { symbols: z.array(z.string()).optional().describe('boşsa BIST 100 evreni') },
       handler: async ({ symbols }) => radar(symbols),
+    },
+    {
+      name: 'get_fund_xray', readOnly: true,
+      description: 'TEFAS fon röntgeni: fonun içeriği (varlık dağılımı, %), son 4 haftanın net para girişi (TL ve fon büyüklüğüne oranı), yatırımcı sayısı ve değişimi, yıllık yönetim ücreti, risk değeri (1-7). portfolio: true ise kullanıcının portföyünün fonların içi dahil gerçek dağılımı da gelir. Hisse adları TEFAS\'ta yoktur; yalnız varlık türü vardır. Para girişi fonun iyi olduğunu göstermez; fon önerme.',
+      schema: { codes: z.array(z.string()).optional().describe('En fazla 5 TEFAS kodu'), portfolio: z.boolean().optional() },
+      handler: async ({ codes = [], portfolio: own = false }) => {
+        const out = { funds: [] };
+        for (const c of codes.slice(0, 5).map((x) => x.toUpperCase())) out.funds.push((isFundCode(c) && await fundXray(c)) || { code: c, error: 'TEFAS fonu bulunamadı ya da veri alınamadı' });
+        if (own) { const { groups, missing } = await portfolio.lookthrough(); out.portfolio = { groups, missing }; }
+        return out;
+      },
     },
     {
       name: 'get_fundamentals', readOnly: true,

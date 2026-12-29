@@ -3,6 +3,7 @@
 // Fon fiyatları günde bir kez (akşam) açıklanır; önbellek buna göre tutulur. İstekler sıraya alınır (TEFAS 429 döner).
 import { cacheGet, cachePut } from './db.js';
 import { trFold, trScore } from './fold.js';
+import { breakdown, flow } from './fon-icerik.js';
 
 const BASE = 'https://www.tefas.gov.tr/api/funds';
 const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140 Safari/537.36';
@@ -100,6 +101,45 @@ export async function fundProfile(code) {
     return out;
   } catch {
     return null;
+  }
+}
+
+/** Yıllık yönetim ücretleri (tüm fonlar tek yanıtta gelir; haftada bir). Uygulanan oran boş ya da 0 ise içtüzükteki yazılır. */
+async function fundFees(kind) {
+  const key = `tefas:fees:${kind}`, hit = cacheGet(key, 7 * 24 * 3600_000);
+  if (hit) return hit;
+  const n = (v) => { const x = Number(String(v ?? '').replace(',', '.')); return x > 0 ? x : null; };
+  const out = {};
+  for (const r of await post('fonYonetimBazliBilgiGetir', { fonTipi: kind, dil: 'TR' })) {
+    const applied = n(r.uygulananYu1Y), rules = n(r.fonIcTuzukYu1G);
+    out[r.fonKodu] = { fee: applied ?? rules, feeFrom: applied ? 'uygulanan' : rules ? 'ictuzuk' : null };
+  }
+  if (Object.keys(out).length) cachePut(key, out);
+  return out;
+}
+
+/**
+ * Fon röntgeni: içerik (varlık dağılımı), son 4 haftanın net para girişi, yatırımcı sayısı, yönetim ücreti, risk değeri.
+ * TEFAS'a ulaşılamazsa son bilinen sonuç kendi tarihiyle döner; o da yoksa null.
+ */
+export async function fundXray(code) {
+  const key = `tefas:xray:${code}`, hit = cacheGet(key, 6 * 3600_000);
+  if (hit) return hit;
+  try {
+    const info = await fundTaxInfo(code);
+    if (!info) throw new Error('fon bilgisi yok');
+    const kind = { F: 'YAT', M: 'EMK', N: 'BYF' }[info.type] || 'YAT';
+    const day = (n) => new Date(Date.now() - n * 86400_000).toLocaleDateString('sv-SE', { timeZone: 'Europe/Istanbul' }).replaceAll('-', '');
+    const own = (rows) => rows.filter((r) => r.fonKodu === code);
+    const alloc = own(await post('dagilimSiraliGetirT', { fonTipi: kind, aramaMetni: code, dil: 'TR', basTarih: day(14), bitTarih: day(0), basSira: 1, bitSira: 500 })).sort((a, b) => (a.tarih < b.tarih ? 1 : -1))[0];
+    if (!alloc) throw new Error('dağılım yok');
+    const hist = own(await post('fonGnlBlgSiraliGetir', { fonTipi: kind, fonKodu: code, dil: 'TR', basTarih: day(28), bitTarih: day(0), basSira: 1, bitSira: 500 }).catch(() => []));
+    const fees = await fundFees(kind).catch(() => ({})), risk = (await post('fonProfilBilgiGetir', { fonKodu: code, dil: 'TR' }).catch(() => []))[0]?.riskDegeri;
+    const out = { code, title: info.title, category: info.category, date: alloc.tarih, items: breakdown(alloc), flow: flow(hist), ...(fees[code] || { fee: null, feeFrom: null }), risk: Number(risk) || null, source: 'TEFAS' };
+    cachePut(key, out);
+    return out;
+  } catch {
+    return cacheGet(key, 90 * 24 * 3600_000) || null;
   }
 }
 

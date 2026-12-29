@@ -5,7 +5,7 @@
 //   Toplam değer − Net yatırılan = Açık poz. K/Z + Gerçekleşen K/Z + Temettü + Faiz − Masraf + Kur farkı (gerçekleşen + açık)
 import { db, tx, getSettings } from './db.js';
 import { getQuotes, getHistory, getDividends, normalize, sectorOf, currencyOf, SPECIAL, priceOnDate, isBist, isFund, addBusinessDays } from './market.js';
-import { fundTaxInfo } from './funds.js';
+import { fundTaxInfo, fundXray, isFundCode } from './funds.js';
 import { loadRules, isStale } from './tax/rules.js';
 import { classify, TAX_CLASSES } from './tax/classify.js';
 import { buildLots } from './tax/fifo.js';
@@ -16,6 +16,7 @@ import { pickTarget, targetTotals } from './hedef.js';
 import { tcmbRates, tlrefStats, tlrefIndex, tufeHistory } from './feeds.js';
 import { realReturn, usdReturn } from './enflasyon.js';
 import { weeklyGrid, sampleAt, riskContribution, jensenAlpha, inflationSharpe } from './risk-katki.js';
+import { lookThrough } from './fon-icerik.js';
 import { assetKind, weeklyBeta, parseShock, applyShock, PRESETS } from './stres.js';
 
 // qty: miktar etkisi · cash: nakit etkisi · income: gelir niteliği
@@ -1043,6 +1044,14 @@ async function currentRiskContribution() {
     assets.push({ key: `CASH:${c}`, label: `Nakit ${c}`, weight: cash.filter((x) => x.currency === c).reduce((a, x) => a + x.valueTRY, 0) / total, levels: c === 'TRY' ? null : fx[c] });
   }
   return riskContribution(assets);
+}
+
+/** Fon röntgeni ve fonların içi dahil portföy dağılımı. */
+export async function lookthrough() {
+  const s = await summary(), xrays = {};
+  const items = [...s.holdings, ...(s.totals.cash != null ? s.cash.map((c) => ({ symbol: `Nakit ${c.currency}`, asset_type: 'cash', currency: c.currency, value: c.valueTRY })) : [])];
+  for (const h of s.holdings) if (h.value > 0 && h.asset_type === 'fund' && isFundCode(h.symbol)) xrays[h.symbol] = await fundXray(h.symbol);
+  return { ...lookThrough(items, xrays), funds: Object.values(xrays).filter(Boolean) };
 }
 
 /** Stres testi: bugünkü portföye kur, BIST ve faiz şoku. */
