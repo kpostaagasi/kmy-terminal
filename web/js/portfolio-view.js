@@ -165,8 +165,11 @@ async function perfChart(canvas, mode = 'level', withStrip = false, range = { fr
       const m = r.metrics || {};
       $('#pfStrip').innerHTML = [
         t('Maliyet {v}', { v: money(data.totals.cost) }),
-        m.cagrPct != null ? `CAGR ${pct(m.cagrPct)}` : t('Yıllıklandırılmış {v}', { v: pct(m.annualizedPct) }),
-        t('Para ağırlıklı getiri (XIRR) {v}', { v: `<b class="${cls(m.xirrPct)}">${pct(m.xirrPct)}</b>` }),
+        ...(r.enough ? [t('Getiri (TWR) {v}', { v: `<b class="${cls(m.totalReturnPct)}">${pct(m.totalReturnPct)}</b>` })] : []),
+        ...(r.realUsd?.portfolio?.real ? [`<span title="${esc(realNote(r))}">${t('Reel {v}', { v: `<b class="${cls(r.realUsd.portfolio.real.pct)}">${pct(r.realUsd.portfolio.real.pct)}</b>` })}${r.realUsd.portfolio.real.partial ? ` <span class="dim">(${dateTR(r.realUsd.portfolio.real.through)})</span>` : ''}</span>`] : []),
+        ...(r.realUsd?.portfolio?.usd ? [t('Dolar bazında {v}', { v: `<b class="${cls(r.realUsd.portfolio.usd.pct)}">${pct(r.realUsd.portfolio.usd.pct)}</b>` })] : []),
+        ...(m.cagrPct != null ? [`CAGR ${pct(m.cagrPct)}`] : []),
+        ...(m.xirrPct != null ? [t('Para ağırlıklı getiri (XIRR) {v}', { v: `<b class="${cls(m.xirrPct)}">${pct(m.xirrPct)}</b>` })] : []),
         t('Devir hızı {v}', { v: pct(m.turnoverPct, 0, false) }),
         t('Pozisyon {n}', { n: data.totals.positionsCount }),
         t('Nakit {v}', { v: data.totals.cash == null ? '—' : money(data.totals.cash) }),
@@ -452,6 +455,28 @@ async function renderDiv() {
 }
 
 // ── Risk & performans ─────────────────────────────
+// ── Reel (TÜFE) ve dolar bazında getiri ──────────
+const SPK_NOTE = 'Burada yer alan yatırım bilgi, yorum ve tavsiyeleri yatırım danışmanlığı kapsamında değildir. Yatırım danışmanlığı hizmeti, yetkili kuruluşlar tarafından kişilerin risk ve getiri tercihleri dikkate alınarak kişiye özel sunulmaktadır. Burada yer alan yorum ve tavsiyeler ise genel niteliktedir. Bu tavsiyeler mali durumunuz ile risk ve getiri tercihlerinize uygun olmayabilir. Bu nedenle, sadece burada yer alan bilgilere dayanılarak yatırım kararı verilmesi beklentilerinize uygun sonuçlar doğurmayabilir.';
+function realNote(r) {
+  const p = r.realUsd?.portfolio?.real;
+  if (p) return p.partial ? t('TÜFE {d} tarihine kadar açıklandı', { d: dateTR(p.through) }) : t('TÜFE\'den arındırılmış');
+  return r.realUsd?.tufeLast ? t('bu dönemin TÜFE\'si henüz açıklanmadı') : t('TÜFE verisi alınamadı');
+}
+function realKpis(r) {
+  const o = r.realUsd?.portfolio, re = o?.real, us = o?.usd;
+  return `${kpi(t('Reel getiri'), re ? pct(re.pct) : '—', realNote(r), cls(re?.pct), re ? t('Aynı aralıkta TL getiri {n}, enflasyon {e}. Reel getiri = (1 + getiri) ÷ (1 + enflasyon) − 1. Açıklanmamış aylar için tahmin yapılmaz.', { n: pct(re.nominalPct), e: pct(re.inflationPct) }) : '')}
+      ${kpi(t('Dolar bazında getiri'), us ? pct(us.pct) : '—', us ? t('Dolar/TL {v}', { v: pct(us.usdChangePct) }) : t('kur verisi yok'), cls(us?.pct), t('Dolar bazında getiri = (1 + TL getiri) ÷ (1 + kur artışı) − 1'))}
+      ${kpi(t('Dönem enflasyonu'), re ? pct(re.inflationPct) : '—', re ? t('TÜFE · {from} – {to}', { from: dateTR(re.from), to: dateTR(re.through) }) : realNote(r), '', t('Kaynak: TCMB / TÜİK. Aylık artış ayın günlerine eşit yayılır.'))}`;
+}
+function compareTable(r) {
+  const c = r.realUsd; if (!c) return '';
+  const cell = (v) => `<td class="r num ${cls(v)}">${v == null ? '—' : pct(v)}</td>`;
+  const line = (x, own) => `<tr><td>${own ? '<b>' : ''}${esc(tx(x.label))}${own ? '</b>' : ''}</td>${cell(x.nominalPct)}${cell(x.real?.pct)}${cell(x.usd?.pct)}</tr>`;
+  const re = c.portfolio.real;
+  return `<div class="card"><h3>${t('Karşılaştırma (aynı dönem)')}</h3><div class="table-wrap"><table class="t"><thead><tr><th></th><th class="r">${t('TL')}</th><th class="r">${t('Reel')}</th><th class="r">${t('Dolar')}</th></tr></thead><tbody>${line(c.portfolio, true)}${Object.values(c.compare).map((x) => line(x)).join('')}</tbody></table></div>
+    <div class="dim" style="font-size:11px;margin-top:6px">${re?.partial ? `${t('Reel sütun {d} tarihine kadardır (TÜFE\'nin açıklandığı son ay); TL ve Dolar sütunları dönem sonuna kadardır.', { d: dateTR(re.through) })} ` : ''}${t('Ölçütler vergi ve masraf öncesidir.')}</div></div>`;
+}
+
 async function renderRisk() {
   body.innerHTML = `<div class="card" style="margin-bottom:12px"><div class="row">
       <span class="mini-head" style="margin:0">${t('Dönem')}</span>
@@ -483,8 +508,9 @@ async function renderRisk() {
   const f2 = (x) => (x == null ? '—' : num(x, 2));
   rb.innerHTML = `<div class="grid g4">
       ${kpi(t('Toplam getiri (TWR)'), pct(m.totalReturnPct), t('{from} – {to} · {n} gün', { from: dateTR(r.start), to: dateTR(r.end), n: r.days }), cls(m.totalReturnPct), t('Zaman ağırlıklı getiri: para giriş ve çıkışlarının etkisi arındırılır'))}
-      ${kpi(t('Para ağırlıklı getiri (XIRR)'), pct(m.xirrPct), t('yıllık'), cls(m.xirrPct), t('Nakit akışlarının zamanlamasını hesaba katan yıllık iç verim oranı'))}
-      ${kpi('CAGR', m.cagrPct != null ? pct(m.cagrPct) : '—', m.cagrPct != null ? t('yıllık bileşik') : t('1 yıldan kısa · yıllıklandırılmış {v}', { v: pct(m.annualizedPct) }), cls(m.cagrPct))}
+      ${realKpis(r)}
+      ${kpi(t('Para ağırlıklı getiri (XIRR)'), m.xirrPct != null ? pct(m.xirrPct) : '—', r.days >= 365 ? t('yıllık') : t('1 yıldan kısa: yıllık oran gösterilmez'), cls(m.xirrPct), t('Nakit akışlarının zamanlamasını hesaba katan yıllık iç verim oranı'))}
+      ${kpi('CAGR', m.cagrPct != null ? pct(m.cagrPct) : '—', m.cagrPct != null ? t('yıllık bileşik') : t('1 yıldan kısa: yıllık oran gösterilmez'), cls(m.cagrPct))}
       ${kpi(t('Volatilite (yıllık)'), pct(m.volatilityPct, 1, false))}
       ${kpi(t('En büyük düşüş'), pct(m.maxDrawdownPct), t('güncel düşüş {v}', { v: pct(m.currentDrawdownPct) }), 'down')}
       ${kpi('Sharpe', f2(m.sharpe), m.riskFreeSource?.startsWith('TLREF') ? t('risksiz faiz %{r} (TLREF ort.)', { r: num(m.riskFreeRatePct, 1) }) : t('risksiz faiz %{r}', { r: num(m.riskFreeRatePct, 1) }), '', m.riskFreeSource ? t('Risksiz faiz: {v}', { v: tx(m.riskFreeSource) }) : '')}
@@ -497,14 +523,15 @@ async function renderRisk() {
     </div>
     <div class="grid g2" style="margin-top:12px">
       <div class="card"><h3>${t('Dönemsel getiri')}</h3><div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(90px,1fr))">${Object.entries(r.periods).map(([k, v]) => `<div class="kpi"><div class="l">${esc(tx(k))}</div><div class="v ${cls(v)}" style="font-size:16px">${pct(v)}</div></div>`).join('')}</div></div>
-      <div class="card"><h3>${t('Karşılaştırma ölçütleri (aynı dönem, TL)')}</h3><table class="t"><tbody><tr><td><b>${t('Portföy (TWR)')}</b></td><td class="r num ${cls(m.totalReturnPct)}"><b>${pct(m.totalReturnPct)}</b></td><td></td></tr>${Object.entries(r.benchmarks || {}).map(([, b]) => `<tr><td>${esc(tx(b.label))}</td><td class="r num ${cls(b.returnPct)}">${pct(b.returnPct)}</td><td class="r num ${cls(m.totalReturnPct - b.returnPct)}" title="${esc(t('Portföy − ölçüt'))}">${b.returnPct != null ? t('{v} fark', { v: pct(m.totalReturnPct - b.returnPct) }) : ''}</td></tr>`).join('')}</tbody></table></div>
+      ${compareTable(r)}
     </div>
     <div class="grid g2" style="margin-top:12px">
       <div class="card"><h3>${t('Büyüme (başlangıç = 100)')} <span class="seg" id="perfMode"><button data-m="level" class="active">${t('Endeks')}</button><button data-m="value">${t('Değer ₺')}</button></span></h3><div class="row" id="rbenchToggles" style="margin-bottom:6px"></div><div class="chart-box md"><canvas id="rPerf"></canvas></div></div>
       <div class="card"><h3>${t('Düşüş')}</h3><div class="chart-box md"><canvas id="rDD"></canvas></div></div>
     </div>
     <div class="card" style="margin-top:12px"><h3>${t('Aylık getiriler')}</h3><div id="monthly"></div></div>
-    <div class="card" style="margin-top:12px"><h3>${t('Çeyreklik getiri (TWR, %)')}</h3><div class="chart-box sm"><canvas id="rQuarter"></canvas></div></div>`;
+    <div class="card" style="margin-top:12px"><h3>${t('Çeyreklik getiri (TWR, %)')}</h3><div class="chart-box sm"><canvas id="rQuarter"></canvas></div></div>
+    <p class="muted" style="margin-top:12px">${t(SPK_NOTE)}</p>`;
   perfChart($('#rPerf'), 'level', false, riskRange);
   $('#perfMode').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; $$('#perfMode button').forEach((x) => x.classList.toggle('active', x === b)); perfChart($('#rPerf'), b.dataset.m, false, riskRange); };
   makeChart($('#rDD'), { type: 'line', data: { datasets: [{ label: t('Düşüş %'), data: r.drawdown.map((p) => ({ x: p.date, y: p.dd })), borderColor: css('--down'), borderWidth: 1.2, pointRadius: 0, fill: { target: 'origin', below: css('--down') + '22' } }] }, options: baseOptions() });

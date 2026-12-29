@@ -63,7 +63,7 @@ function resultCard() {
   return `<div class="card"><h3>${t('Öneri')} <span class="dim" style="font-weight:400">${esc(sumLine.replace(/<[^>]+>/g, ''))}</span></h3>
     ${res.warnings.map((w) => `<div class="kt-note down">${esc(tx(w))}</div>`).join('')}
     <div class="table-wrap"><table class="t"><thead><tr><th>${t('Varlık')}</th><th class="r">${t('Gerçek')}</th><th class="r">${t('Hedef')}</th><th class="r">${t('Sapma (puan)')}</th><th>${t('İşlem')}</th><th class="r">${t('Adet')}</th><th class="r">${t('Tutar')}</th><th class="r">${t('Tahmini vergi')}</th><th class="r">${t('Tahmini komisyon')}</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
-    <p class="kt-note">${t('Bu bir hesaptır, yatırım tavsiyesi değildir; emir gönderilmez. Fiyatlar BIST için ~15 dk gecikmeli olabilir. Vergi tahmini kısmi satışta oransaldır. Komisyon yalnız hisse ve ETF’de, girdiğin yüzdeyle, yuvarlanmış tutar üzerinden hesaplanır; adedi değiştirmez.')}</p></div>`;
+    <p class="kt-note">${t('Bu bir hesaptır, yatırım tavsiyesi değildir; emir gönderilmez. Fiyatlar BIST için ~15 dk gecikmeli olabilir. Vergi tahmini kısmi satışta ilk alınan ilk satılır (FIFO) yöntemiyledir. Komisyon yalnız hisse ve ETF’de, girdiğin yüzdeyle, yuvarlanmış tutar üzerinden hesaplanır; adedi değiştirmez.')}</p></div>`;
 }
 
 function paint() {

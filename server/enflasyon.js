@@ -52,3 +52,40 @@ export function inflationBetween(rows, from, to) {
 
 /** Reel getiri (%): (1 + nominal) / (1 + enflasyon) − 1. Çıkarma değil bölme. */
 export const realReturnPct = (nominalPct, inflationPct) => ((1 + nominalPct / 100) / (1 + inflationPct / 100) - 1) * 100;
+
+const dayGap = (a, b) => (Date.parse(b) - Date.parse(a)) / 86400_000;
+
+/**
+ * Bir endeks serisinin (portföy TWR'si ya da kıyas) reel getirisi. Nominal getiri ve enflasyon AYNI
+ * aralıkta ölçülür: TÜFE'nin açıklandığı son güne kadar. Sonrası hesaba katılmaz.
+ * @param {Array<{date:string, level:number}>} points tarihe göre artan
+ * @returns {{pct:number, nominalPct:number, inflationPct:number, from:string, through:string, partial:boolean}|null}
+ */
+export function realReturn(points, rows) {
+  const pts = (points || []).filter((p) => p.level > 0);
+  if (pts.length < 2) return null;
+  const from = pts[0].date;
+  const inf = inflationBetween(rows, from, pts.at(-1).date);
+  if (!inf || inf.through <= from) return null;
+  const at = pts.filter((p) => p.date <= inf.through).at(-1);
+  const nominalPct = (at.level / pts[0].level - 1) * 100;
+  return { pct: realReturnPct(nominalPct, inf.pct), nominalPct, inflationPct: inf.pct, from, through: inf.through, partial: inf.partial };
+}
+
+/**
+ * Bir endeks serisinin dolar bazında getirisi: (1 + TL getiri) × ilk kur / son kur − 1.
+ * @param {Map<string, number>} usd gün → USD/TL (o günde kur yoksa önceki son kur kullanılır)
+ * @returns {{pct:number, usdChangePct:number}|null} dönem başında kur yoksa null
+ */
+export function usdReturn(points, usd) {
+  const pts = (points || []).filter((p) => p.level > 0);
+  if (pts.length < 2 || !usd?.size) return null;
+  const days = [...usd.keys()].sort();
+  const at = (d) => { let v = null; for (const k of days) { if (k > d) break; v = k; } return v; };
+  // Dönem başında (tatil payıyla en çok 5 gün sonrası) kur yoksa hesap yapılmaz
+  const first = at(pts[0].date) || (days[0] && dayGap(pts[0].date, days[0]) <= 5 ? days[0] : null);
+  const end = at(pts.at(-1).date);
+  if (!first || !end || !(usd.get(first) > 0)) return null;
+  const fx = usd.get(end) / usd.get(first);
+  return { pct: ((pts.at(-1).level / pts[0].level) / fx - 1) * 100, usdChangePct: (fx - 1) * 100 };
+}

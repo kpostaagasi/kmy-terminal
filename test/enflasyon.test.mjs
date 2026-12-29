@@ -1,5 +1,5 @@
 // TÜFE okuma ve enflasyon hesabı (server/enflasyon.js). Çevrimdışı, saf.
-import { parseTufeTable, inflationBetween, realReturnPct, tufeThrough, nextMonth } from '../server/enflasyon.js';
+import { parseTufeTable, inflationBetween, realReturnPct, tufeThrough, nextMonth, realReturn, usdReturn } from '../server/enflasyon.js';
 
 let pass = 0, fail = 0;
 function assert(name, cond, detail = '') { cond ? pass++ : fail++; console.log(`${cond ? 'OK  ' : 'FAIL'} ${name}${detail ? `: ${detail}` : ''}`); }
@@ -31,6 +31,19 @@ assert('veriden önce başlayan dönem: null', inflationBetween(rows, '2024-12-0
 
 assert('reel getiri: %40 nominal, %30 enflasyon → %7,69', near(realReturnPct(40, 30), 7.692307, 1e-5));
 assert('enflasyonun altında getiri reel zarardır', near(realReturnPct(20, 30), -7.692307, 1e-5));
+
+// ── Seri üzerinden reel ve dolar getirisi ──
+const L = (...x) => x.map(([date, level]) => ({ date, level }));
+const rr = realReturn(L(['2025-01-31', 100], ['2025-02-28', 110]), rows);
+assert('reel: %10 getiri, %2 enflasyon → %7,843', near(rr.pct, (1.10 / 1.02 - 1) * 100) && !rr.partial);
+const rp = realReturn(L(['2026-01-31', 100], ['2026-02-27', 104], ['2026-04-10', 150]), rows);
+assert('reel: TÜFE\'siz günlerin kazancı sayılmaz (150 değil 104 esas)', rp.partial && near(rp.nominalPct, 4) && rp.through === '2026-02-28' && near(rp.pct, (1.04 / 1.02 - 1) * 100));
+assert('reel: dönem tümüyle açıklanmamışsa null', realReturn(L(['2026-03-05', 100], ['2026-04-10', 110]), rows) === null);
+const usd = new Map([['2025-01-31', 30], ['2025-02-27', 33]]);
+const ur = usdReturn(L(['2025-01-31', 100], ['2025-02-28', 110]), usd);
+assert('dolar: TL %10, kur %10 → %0 (önceki son kur kullanılır)', near(ur.pct, 0) && near(ur.usdChangePct, 10));
+assert('dolar: kur düşerse dolar getirisi TL getirisinden yüksek', near(usdReturn(L(['2025-01-31', 100], ['2025-02-28', 110]), new Map([['2025-01-31', 40], ['2025-02-28', 32]])).pct, 37.5));
+assert('dolar: dönem başında kur yoksa null', usdReturn(L(['2025-01-01', 100], ['2025-02-28', 110]), usd) === null);
 
 console.log(`\n${pass} geçti, ${fail} başarısız`);
 if (fail) process.exit(1);

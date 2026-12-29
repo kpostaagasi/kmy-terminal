@@ -135,7 +135,7 @@ export function toolSpecs(notify = () => {}) {
     },
     {
       name: 'get_portfolio_risk', readOnly: true,
-      description: 'Portföyün zaman ağırlıklı getirisi (TWR), para ağırlıklı getirisi (XIRR) ve risk metrikleri: CAGR, volatilite, Sharpe, Sortino, Calmar, maksimum düşüş, beta, devir hızı, aylık getiriler, dönem getirileri ve kıyaslar (BIST 100, USD/TL, gram altın, S&P 500 TL, BTC TL). from/to verilirse seçili dönem.',
+      description: 'Portföyün zaman ağırlıklı getirisi (TWR), para ağırlıklı getirisi (XIRR) ve risk metrikleri: CAGR, volatilite, Sharpe, Sortino, Calmar, maksimum düşüş, beta, devir hızı, aylık getiriler, dönem getirileri ve kıyaslar (BIST 100, USD/TL, gram altın, S&P 500 TL, BTC TL). realUsd: portföyün ve kıyasların reel (TÜFE) ve dolar bazında getirisi; reel getiri real.through tarihine kadardır, TÜFE açıklanmamış aylar için tahmin yürütme. Dönem 1 yıldan kısaysa yıllık oranlar (CAGR, XIRR) null gelir: yıllığa çevirme. from/to verilirse seçili dönem.',
       schema: { from: z.string().optional(), to: z.string().optional() },
       handler: async ({ from, to }) => { const r = await portfolio.risk({ from, to }); delete r.series; delete r.drawdown; return r; },
     },

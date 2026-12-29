@@ -13,7 +13,8 @@ import { estimateSale } from './tax/estimate.js';
 import { annualization } from './indicators.js';
 import * as universe from './universe.js';
 import { pickTarget, targetTotals } from './hedef.js';
-import { tcmbRates, tlrefStats, tlrefIndex } from './feeds.js';
+import { tcmbRates, tlrefStats, tlrefIndex, tufeHistory } from './feeds.js';
+import { realReturn, usdReturn } from './enflasyon.js';
 
 // qty: miktar etkisi · cash: nakit etkisi · income: gelir niteliği
 export const TX_META = {
@@ -1046,7 +1047,7 @@ export async function risk({ from = null, to = null } = {}) {
   const days = (new Date(idx.at(-1).date) - new Date(idx[0].date)) / 86400_000 || 1;
   const total = idx.at(-1).level / 100 - 1;
   const cagr = days >= 365 ? (1 + total) ** (365 / days) - 1 : null; // bir yıldan kısa dönemde yıllıklandırma yanıltıcıdır
-  const annRet = (1 + total) ** (365 / days) - 1;
+  const annRet = (1 + total) ** (365 / days) - 1; // yalnız Sharpe/Sortino/Calmar için; kısa dönemde getiri olarak gösterilmez
   // Yıllıklandırma sabit 252 değil: takvim BIST hisseleriyle birlikte fon/kripto günlerini de içerir.
   // Gerçek işlem günü sayısından türetmek volatiliteyi ~%20 düzeltir (annualization 60-365 aralığına kırpılır).
   const annFactor = Math.sqrt(annualization(idx.length, days));
@@ -1122,11 +1123,32 @@ export async function risk({ from = null, to = null } = {}) {
     }
   }
 
+  // Reel (TÜFE'den arındırılmış) ve dolar bazında getiri: portföy + BIST 100, gram altın, mevduat benzeri (TLREF) + seçili ölçütler
+  const cmpKeys = [...new Set(['XU100', 'GRAM', 'TLREF', ...benchKeys])].filter((k) => k !== 'USDTRY');
+  const [tufe, usd, ...extra] = await Promise.all([
+    tufeHistory().catch(() => null),
+    benches.USDTRY || benchmarkSeries('USDTRY', range).catch(() => null),
+    ...cmpKeys.map((k) => benches[k] || benchmarkSeries(k, range).catch(() => null)),
+  ]);
+  const row = (label, pts) => ({ label, nominalPct: (pts.at(-1).level / pts[0].level - 1) * 100, real: tufe ? realReturn(pts, tufe) : null, usd: usdReturn(pts, usd) });
+  const compare = {};
+  cmpKeys.forEach((k, i) => {
+    const m = extra[i];
+    if (!m?.size) return;
+    const pts = []; let lastV = null;
+    for (const [d, v] of [...m].sort((a, b) => (a[0] < b[0] ? -1 : 1))) { if (d > idx[0].date) break; lastV = v; } // dönem başındaki son kapanış
+    for (const p of idx) { const v = m.get(p.date) ?? lastV; if (v != null) { lastV = v; pts.push({ date: p.date, level: v }); } }
+    // Ölçüt dönemin başını kapsamıyorsa aynı dönem kıyaslanmış olmaz: satır verilmez
+    if (pts.length < 2 || new Date(pts[0].date) - new Date(idx[0].date) > 7 * 86400_000) return;
+    compare[k] = row(BENCHMARKS[k].label, pts);
+  });
+  const own = row('Portföy (TWR)', idx);
+
   // XIRR: dönem başı değer yatırılmış kabul edilir, dönem sonu değer çekilmiş kabul edilir
   const cfs = [{ date: series[0].date, amount: -series[0].value }];
   for (let i = 1; i < series.length; i++) if (series[i].flow) cfs.push({ date: series[i].date, amount: -series[i].flow });
   cfs.push({ date: series.at(-1).date, amount: series.at(-1).value });
-  const irr = xirr(cfs);
+  const irr = days >= 365 ? xirr(cfs) : null; // XIRR de yıllık orandır: bir yıldan kısa dönemde verilmez
 
   // Devir hızı (yıllık): min(alış, satış) / ortalama portföy değeri
   const txs = db.prepare("SELECT type, quantity, price, fee, fx_rate, date FROM transactions WHERE type IN ('BUY','SELL') AND date >= ? AND date <= ?").all(idx[0].date, idx.at(-1).date);
@@ -1149,7 +1171,7 @@ export async function risk({ from = null, to = null } = {}) {
     enough: true,
     start: idx[0].date, end: idx.at(-1).date, days: Math.round(days), selected: !!(from || to),
     metrics: {
-      totalReturnPct: pct(total), cagrPct: pct(cagr), annualizedPct: pct(annRet), xirrPct: pct(irr), volatilityPct: pct(vol),
+      totalReturnPct: pct(total), cagrPct: pct(cagr), annualizedPct: pct(cagr), xirrPct: pct(irr), volatilityPct: pct(vol),
       sharpe: vol ? (annRet - rf) / vol : null, sortino: downside ? (annRet - rf) / downside : null,
       calmar: maxDD ? annRet / Math.abs(maxDD) : null, maxDrawdownPct: pct(maxDD), currentDrawdownPct: pct(curDD),
       bestMonth: best ? { month: best[0], pct: pct(best[1]) } : null, worstMonth: worst ? { month: worst[0], pct: pct(worst[1]) } : null,
@@ -1159,6 +1181,8 @@ export async function risk({ from = null, to = null } = {}) {
       bestDayPct: r.length ? pct(Math.max(...r)) : null, worstDayPct: r.length ? pct(Math.min(...r)) : null,
     },
     benchmarks: benchReturns,
+    // real.through: TÜFE'nin açıklandığı son gün; reel sütunun nominali de o güne kadardır (partial = dönem daha uzun)
+    realUsd: { portfolio: own, compare, tufeLast: tufe?.at(-1)?.month || null, usdChangePct: own.usd?.usdChangePct ?? null, source: 'TÜFE: TCMB / TÜİK' },
     periods: Object.fromEntries(Object.entries(periods).map(([k, v]) => [k, pct(v)])),
     monthly: Object.fromEntries(mv.map(([k, v]) => [k, pct(v)])),
     quarterly: Object.fromEntries(Object.entries(quarterly).map(([k, v]) => [k, pct(v)])),

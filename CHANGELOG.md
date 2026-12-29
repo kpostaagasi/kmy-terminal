@@ -21,7 +21,11 @@
 - Tarihi değiştirilmeden kaydedilen fon alışları "varsayılan" etiketi alır; işlemi düzenleyip kaydetmek tarihi doğrular. Kopyalanan işlemde varsayılan ve valör bilgisi taşınmaz.
 
 ### Eklenen (enflasyon)
-- Aylık TÜFE verisi TCMB'nin sayfasından anahtarsız alınır (`feeds.tufeHistory`, `GET /api/tufe`) ve iki tarih arasındaki enflasyon hesaplanır (`server/enflasyon.js`). Açıklanmamış aylar tahmin edilmez. Henüz ekrana bağlı değil.
+- Aylık TÜFE verisi TCMB'nin sayfasından anahtarsız alınır (`feeds.tufeHistory`, `GET /api/tufe`) ve iki tarih arasındaki enflasyon hesaplanır (`server/enflasyon.js`). Açıklanmamış aylar tahmin edilmez.
+- Risk sekmesi ve Özet şeridi: reel (TÜFE'den arındırılmış) ve dolar bazında getiri; BIST 100, gram altın, TLREF ve seçili ölçütlerle TL / Reel / Dolar karşılaştırma tablosu. Reel getiri TÜFE'nin açıklandığı son güne kadar hesaplanır ve bu tarih yazılır.
+
+### Değişen (getiri)
+- 1 yıldan kısa dönemde yıllık oran (CAGR, XIRR, yıllıklandırılmış getiri) ekranda da asistanda da verilmez.
 
 ### Değişen
 - Geçişli bağımlılıklarda uyumlu yama güncellemeleri: `@hono/node-server` 2.1.6, `hono` 4.13.16 ve `ip-address` 10.7.6.

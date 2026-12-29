@@ -32,6 +32,8 @@ for (const [symbol, price] of Object.entries(prices)) {
 }
 cachePut('tefas:px:TTE:1', barTimes.map((t) => ({ t, c: prices.TTE, name: 'TTE' })));
 // Vergi sınıflandırması için TEFAS fon bilgisi (canlı TEFAS yanıtından, 20.12.2026)
+// TÜFE: 2025-01 … 2026-05, her ay %1 (canlı veri değil)
+cachePut('tcmb:tufe', Array.from({ length: 17 }, (_, i) => ({ month: `${2025 + Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, '0')}`, yearlyPct: 12.68, monthlyPct: 1 })));
 cachePut('tefas:taxinfo:TTE', { title: 'İŞ PORTFÖY BIST TEKNOLOJİ AĞIRLIK SINIRLAMALI ENDEKSİ HİSSE SENEDİ (TL) FONU (HİSSE SENEDİ YOĞUN FON)', category: 'Hisse Senedi Fonu', type: 'F' });
 
 const pf = await import('../server/portfolio.js');
@@ -169,6 +171,16 @@ const r = M.xirrPct / 100;
 const npv = flows.reduce((a, [d, cf]) => a + cf / (1 + r) ** ((d - flows[0][0]) / 864e5 / 365), 0);
 check('XIRR: nakit akışlarının bugünkü değeri ≈ 0 (TL)', npv, 0, 5);
 console.log(`XIRR %${M.xirrPct?.toFixed(2)} · TWR %${M.totalReturnPct?.toFixed(2)} · CAGR %${M.cagrPct?.toFixed(2)} · seri sonu ${R.end} değer ${last.value.toFixed(2)}`);
+
+// Reel ve dolar bazında getiri
+const RU = R.realUsd.portfolio;
+check('reel getiri TÜFE\'nin son gününde durur', RU.real.through === '2026-05-31' && RU.real.partial, true);
+check('dönem enflasyonu: 2 Ocak 2025 → 31 Mayıs 2026, ayda %1', RU.real.inflationPct, (1.01 ** (16 + 29 / 31) - 1) * 100, 0.001);
+check('reel = (1 + nominal) / (1 + enflasyon) − 1', RU.real.pct, ((1 + RU.real.nominalPct / 100) / (1 + RU.real.inflationPct / 100) - 1) * 100, 1e-6);
+check('kur değişmediyse dolar getirisi = TL getirisi', RU.usd.pct, M.totalReturnPct, 1e-6);
+const RS = await pf.risk({ from: '2025-01-02', to: '2025-09-30' });
+check('kısa dönem testi geçerli: yeterli veri var, 365 günden kısa', RS.enough && RS.days < 365, true);
+check('1 yıldan kısa dönemde yıllık oran yok (CAGR, XIRR, yıllıklandırılmış)', RS.metrics.cagrPct === null && RS.metrics.xirrPct === null && RS.metrics.annualizedPct === null, true);
 
 // CSV içe aktarma: aracı kurum başlıkları, elle eşleştirme ve mükerrer satırı atlama
 const csv = 'Emir Tarihi;Yön;Kıymet;Gerçekleşen Adet;Ort. Fiyat;Kom.;Hesap\n03.02.2025;Alış;ASELS;10;60;1;Kurum C\n04.02.2025;Satış;ASELS;5;65;1;Kurum C\n';
