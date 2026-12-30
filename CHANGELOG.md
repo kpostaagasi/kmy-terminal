@@ -57,6 +57,9 @@
 ### Düzeltilen (yurt dışı hisse)
 - BRK-B gibi tireli ABD kodları ve başka ülke borsalarındaki hisseler TL kaydediliyor, sahte kâr gösteriyordu. Eski hatalı kayıtlar için uyarı verilir.
 
+### Eklenen (Makro beklentileri)
+- Makro: Beklenti sütunu ve açıklanan rakamın beklentiden sapması. Kaynaklar resmî ve anahtarsız: TCMB Piyasa Katılımcıları Anketi, Cleveland Fed, Philadelphia Fed, New York Fed. Yapay zekâ kullanılmaz.
+
 ### Değişen (yasal uyarılar)
 - SPK uyarısı (III-37.1 EK/3) Portföy, Finansal Durum, Terminal ve Raporlar'da içerikten önce ve aynı yazı boyutunda gösterilir; ilk açılış onayında da tam metin yer alır.
 - Asistan sohbetinin başında EK/4 uyarısı; vergiden söz eden yanıtların altında vergi uyarısı.

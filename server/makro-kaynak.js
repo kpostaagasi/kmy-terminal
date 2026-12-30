@@ -4,6 +4,9 @@ import { cacheGet, cachePut } from './db.js';
 import { tufeHistory } from './feeds.js';
 import { tcmbEvents } from './takvim-kaynak.js';
 import { istanbulToday } from './takvim.js';
+import { xlsxRows } from './ekstre.js';
+import { pdfLines } from './pdf-metin.js';
+import { EXP_URL, parsePka, parseCleveland, spfLink, parseSpf, smeLink, parseSme, pkaExpectations, attachExpectations } from './beklenti.js';
 import { INDICATORS, tufeValue, parseTcmbRate, parseFedTarget, parseBls, parseBeaPce, parseBeaGdp, parseOecdUnemp, parseOecdGdp, parseTuikDates, blsDates, parseBeaDates, parseFomc, ppkDates, refreshDue, buildMacro } from './makro.js';
 
 const DAY = 86400_000, KEEP = 3650 * DAY, BACKOFF = 10 * 60_000;
@@ -75,6 +78,28 @@ const SOURCES = [
   { key: 'fed', ids: ['us_rate'], load: async () => ({ us_rate: { history: parseFedTarget(await (await get('https://markets.newyorkfed.org/api/rates/unsecured/effr/last/500.json')).json()) } }) },
 ];
 
+// ── Beklentiler: resmî anket ve tahminler, yarım günde bir ──
+const buf = async (u) => Buffer.from(await (await get(u)).arrayBuffer());
+const EXP_SOURCES = {
+  tcmb: async () => {
+    const page = await (await get(EXP_URL.tcmb)).text(), href = /href="([^"]*\/PKA_Rapor\.pdf[^"]*)"/.exec(page)?.[1];
+    if (!href) throw new Error('TCMB anket raporu bulunamadı');
+    return parsePka(pdfLines(await buf(new URL(href.replace(/&amp;/g, '&'), EXP_URL.tcmb).href)));
+  },
+  cleveland: async () => parseCleveland(await (await get(EXP_URL.cleveland)).text()),
+  philly: async () => { const u = spfLink(await (await get(EXP_URL.philly)).text()); return parseSpf(await (await get(u)).text(), u); },
+  nyfed: async () => parseSme(xlsxRows(await buf(smeLink(await (await get(EXP_URL.nyfed)).text())))),
+};
+async function expectations(releases) {
+  const list = [], errors = {};
+  await Promise.all(Object.entries(EXP_SOURCES).map(async ([key, load]) => {
+    const k = `makro:beklenti:${key}`, old = cacheGet(k, KEEP), { rec, error } = await guarded(k, old, !old || Date.now() - old.fetchedAt >= DAY / 2, load);
+    if (error) errors[key] = error;
+    if (rec) list.push(...(key === 'tcmb' ? pkaExpectations(rec.data, await tufeHistory().catch(() => []), releases) : rec.data));
+  }));
+  return { list, errors };
+}
+
 export async function macro() {
   const now = Date.now();
   const { releases, errors: dateErrors } = await allDates(istanbulToday(now));
@@ -86,6 +111,8 @@ export async function macro() {
     if (rec) Object.assign(values, rec.data);
     for (const id of s.ids) status[id] = { fetchedAt: rec?.fetchedAt || null, error };
   }));
-  const out = buildMacro({ now, values, releases });
-  return { ...out, indicators: out.indicators.map((x) => ({ ...x, ...(status[x.id] || {}) })), dateErrors };
+  const exp = await expectations(releases), LOG = 'makro:beklenti-kayit', log = cacheGet(LOG, KEEP) || {};
+  const { macro: out, log: next } = attachExpectations(buildMacro({ now, values, releases }), exp.list, log);
+  if (next !== log) cachePut(LOG, next);
+  return { ...out, indicators: out.indicators.map((x) => ({ ...x, ...(status[x.id] || {}) })), dateErrors, expErrors: exp.errors };
 }
