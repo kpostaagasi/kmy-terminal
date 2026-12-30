@@ -61,6 +61,7 @@
 - Fon için yazılan Tez Kartı da KAP'ı izler: izahname, içtüzük, strateji, ücret değişikliği, yatırımcı duyurusu, tasfiye ve birleşmede uyarır; rutin raporlarda uyarmaz.
 - Altın kartı: fiyat bir haftada %5 ve üzeri oynarsa, Fed faizi ya da ABD enflasyonu beklentiden sapınca uyarır.
 - Tez otopsisi: kart kapanırken neden seçilebilir; "Nerede yanılıyorum?" en sık nedeni, şans payını, süreyi ve BIST 100 kıyasını sayar; istenirse asistana sorulur.
+- "Bu fikir nasıl çöker?" artık yalnız kmy'deki hazır verilerle hızlı inceleme yapar; rapor okuyan sürüm ayrı düğmede (Ayrıntılı incelet).
 - Düzeltme: hisse bölününce Tez Kartı sahte zarar gösteriyordu.
 
 ### Eklenen (Makro beklentileri)
