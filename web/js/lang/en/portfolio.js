@@ -979,4 +979,16 @@ export default {
   'Sembol bulunamadı ya da fiyatı alınamadı': 'Symbol not found or no price available',
   'Tez zaten kapalı': 'The thesis is already closed',
   'Sonucu seç': 'Choose the outcome',
+  // ── Tez Kartı ↔ KAP ──
+  'Fikrin hâlâ geçerli mi?': 'Does your idea still hold?',
+  'Tez kartı olan {n} varlıkta önemli olabilecek KAP haberi var: {s}': '{n} assets with a thesis card have KAP news that may matter: {s}',
+  'Kartı aç': 'Open card',
+  '{n} yeni KAP haberi bu tezi etkileyebilir. Fikrin hâlâ geçerli mi?': '{n} new KAP disclosures may affect this thesis. Does your idea still hold?',
+  've {n} haber daha': 'and {n} more',
+  'Gördüm': 'Seen',
+  'Asistana sor: tezimi etkiler mi?': 'Ask the assistant: does this affect my thesis?',
+  'KAP haberleri şu an kontrol edilemedi.': 'KAP news could not be checked right now.',
+  '{s} tezim: “{i}” Fikrimi değiştirecek şey: “{b}” Şu KAP bildirimleri bu tezi etkiler mi (id: {ids})? İçeriklerini get_kap_detail ile oku; her biri için destekliyor, zayıflatıyor ya da ilgisiz de ve nedenini kısaca yaz. Alım ya da satım önerme.': 'My thesis on {s}: “{i}” What would change my mind: “{b}” Do these KAP disclosures affect it (ids: {ids})? Read them with get_kap_detail; for each, say whether it supports, weakens or is unrelated to the thesis, and briefly why. Do not recommend buying or selling.',
+  'BIST hissesi için yazdığın kart, KAP’ta TEZ işaretli yeni haber çıkınca uyarır. Haberler kelimelere göre ayrılır; önemsizler karışabilir, önemli bir haber de kaçabilir.': 'A card for a BIST stock warns you when new KAP news marked as thesis-relevant appears. News is sorted by keywords, so minor items can slip in and an important one can be missed.',
+  'Geçersiz bildirim': 'Invalid disclosure',
 };

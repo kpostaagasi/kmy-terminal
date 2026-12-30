@@ -142,6 +142,9 @@ for (const sql of [
   'ALTER TABLE transactions ADD COLUMN date_source TEXT',
   // Fon alımında valör: payların hesaba geçeceği (iktisap) tarih; NULL = işlem günü hesapta
   'ALTER TABLE transactions ADD COLUMN settle_date TEXT',
+  // Tez Kartı ↔ KAP: kullanıcının gördüğü ve bildirimi gönderilen son KAP bildirimi
+  'ALTER TABLE theses ADD COLUMN kap_seen INTEGER',
+  'ALTER TABLE theses ADD COLUMN kap_notified INTEGER',
 ]) {
   try { db.exec(sql); } catch { /* sütun zaten var */ }
 }

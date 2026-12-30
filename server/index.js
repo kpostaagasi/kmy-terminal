@@ -356,6 +356,7 @@ route('GET', '/api/theses', async () => thesis.list());
 route('POST', '/api/theses', async ({ body }) => thesis.save(body));
 route('PUT', '/api/theses/:id', async ({ p, body }) => thesis.save(body, Number(p.id)));
 route('POST', '/api/theses/:id/close', async ({ p, body }) => thesis.close(Number(p.id), body));
+route('POST', '/api/theses/:id/seen', async ({ p, body }) => thesis.markSeen(Number(p.id), body.upTo));
 route('DELETE', '/api/theses/:id', async ({ p }) => thesis.remove(Number(p.id)));
 
 // Finansal Durum (Ayarlar'dan gizlenebilir)
@@ -688,7 +689,7 @@ async function pushQuotes() {
   }
 }
 
-let lastKapTop = null;
+let lastKapTop = null, thesisCheckedAt = 0;
 async function pushKap() {
   if (!wss.clients.size) return;
   const r = await kap.recent(3).catch(() => null);
@@ -697,7 +698,12 @@ async function pushKap() {
     const watch = new Set([...store.watchlist(), ...pf.computeLedger().holdings.map((h) => h.symbol)]);
     const fresh = lastKapTop ? r.items.filter((x) => x.id > lastKapTop && x.stocks.some((s) => watch.has(s))) : [];
     lastKapTop = top;
-    broadcast({ t: 'kap.updated', fresh });
+    // Tez Kartı: açılışta ya da uzun aradan sonra kartların kendi geçmişine, diğer turlarda yalnız son bildirimlere bakılır
+    const full = Date.now() - thesisCheckedAt > 2 * 86400_000;
+    const th = await thesis.checkKap(full ? null : r.items).catch((e) => { console.error('[tez]', e.message); return { ok: false, hits: [] }; });
+    if (th.ok) thesisCheckedAt = Date.now();
+    broadcast({ t: 'kap.updated', fresh, thesisIds: th.hits.flatMap((h) => h.ids) });
+    if (th.hits.length) broadcast({ t: 'thesis.kap', hits: th.hits });
   }
 }
 

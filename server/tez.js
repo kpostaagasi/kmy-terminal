@@ -2,6 +2,7 @@
 import { db } from './db.js';
 import * as market from './market.js';
 import * as scheduler from './scheduler.js';
+import * as kap from './kap.js';
 
 const RESULTS = ['dogru', 'kismen', 'yanlis'];
 const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Istanbul' });
@@ -21,12 +22,50 @@ export function flags(x, price, day = today()) {
   return [x.break_price != null && price > 0 && price <= x.break_price && 'seviye', x.review_date && x.review_date <= day && 'tarih'].filter(Boolean);
 }
 
+/**
+ * Kartı ilgilendiren yeni KAP haberleri: kmy'nin TEZ sınıfına ayırdığı, kartın sembolüne ait, henüz görülmemiş bildirimler.
+ * kap_seen yoksa (KAP'a ulaşılamadan yazılmış kart) kartın yazıldığı günden sonrakiler sayılır.
+ */
+export function kapNews(x, items) {
+  if (x.status !== 'open') return [];
+  return items.filter((i) => i.signal === 'TEZ' && i.stocks.includes(x.symbol) && (x.kap_seen != null ? i.id > x.kap_seen : (i.date || '').slice(0, 10) > x.created)).sort((a, b) => b.id - a.id);
+}
+const history = (x) => kap.companyDisclosures(x.symbol, Math.min(365, Math.ceil((Date.now() - Date.parse(x.created)) / 86400_000) + 1));
+const watched = () => db.prepare("SELECT * FROM theses WHERE status = 'open'").all().filter((r) => market.isBist(r.symbol));
+
+/**
+ * Bildirimi henüz gönderilmemiş haberleri döndürür ve gönderilmiş sayar (aynı haber ikinci kez bildirilmez).
+ * @param {object[]|null} recent son günlerin bildirimleri; null ise her kart için kendi geçmişi okunur (kmy uzun süre kapalı kaldıysa)
+ * @returns {Promise<{ok:boolean, hits:{symbol, count, ids:number[], latest:object}[]}>} ok: tüm kartlar kontrol edilebildi
+ */
+export async function checkKap(recent = null) {
+  const hits = new Map(); let ok = true;
+  for (const r of watched()) {
+    let items = recent;
+    if (!items) try { items = await history(r); } catch { ok = false; continue; }
+    const fresh = kapNews(r, items).filter((i) => i.id > (r.kap_notified || 0));
+    if (!fresh.length) continue;
+    db.prepare('UPDATE theses SET kap_notified = ? WHERE id = ?').run(fresh[0].id, r.id);
+    if (fresh.length > (hits.get(r.symbol)?.count || 0)) hits.set(r.symbol, { symbol: r.symbol, count: fresh.length, ids: fresh.map((i) => i.id), latest: { id: fresh[0].id, subject: fresh[0].subject, summary: fresh[0].summary } });
+  }
+  return { ok, hits: [...hits.values()] };
+}
+/** "Gördüm": ekranda gösterilen en yeni habere kadar olanlar kapanır; bu arada gelen yeni haber kaybolmaz. */
+export function markSeen(id, upTo) {
+  const n = Number(upTo);
+  if (!Number.isInteger(n) || n <= 0) throw new Error('Geçersiz bildirim');
+  db.prepare('UPDATE theses SET kap_seen = MAX(COALESCE(kap_seen, 0), ?) WHERE id = ?').run(n, row(id).id);
+  return list();
+}
+
 export async function list() {
   const rows = db.prepare("SELECT * FROM theses ORDER BY status = 'closed', id DESC").all();
   const q = await market.getQuotes(rows.filter((r) => r.status === 'open').map((r) => r.symbol)).catch(() => ({}));
+  const news = new Map();
+  for (const r of rows) if (r.status === 'open' && market.isBist(r.symbol)) news.set(r.id, await history(r).then((x) => kapNews(r, x)).catch(() => null));
   const items = rows.map((r) => {
     const price = r.status === 'open' ? q[r.symbol]?.price ?? null : r.closed_price;
-    return { ...r, currency: market.currencyOf(r.symbol), price, changePct: price > 0 && r.entry_price > 0 ? (price / r.entry_price - 1) * 100 : null, flags: flags(r, price) };
+    return { ...r, currency: market.currencyOf(r.symbol), price, changePct: price > 0 && r.entry_price > 0 ? (price / r.entry_price - 1) * 100 : null, flags: flags(r, price), kapError: news.get(r.id) === null, news: (news.get(r.id) || []).map((i) => ({ id: i.id, date: i.date, subject: i.subject, summary: i.summary })) };
   });
   const closed = rows.filter((r) => r.status === 'closed');
   return { items, stats: { closed: closed.length, ...Object.fromEntries(RESULTS.map((k) => [k, closed.filter((r) => r.result === k).length])) } };
@@ -52,7 +91,9 @@ export async function save(b, id = null) {
   }
   const symbol = market.normalize(b.symbol), quote = symbol ? await market.getQuote(symbol).catch(() => null) : null;
   if (!(quote?.price > 0)) throw new Error('Sembol bulunamadı ya da fiyatı alınamadı');
-  const nid = Number(db.prepare('INSERT INTO theses(symbol, name, created, entry_price, idea, evidence, breaks, break_price, review_date) VALUES(?,?,?,?,?,?,?,?,?)').run(symbol, quote.name || null, today(), quote.price, v.idea, v.evidence, v.breaks, v.break_price, v.review_date).lastInsertRowid);
+  // Yazıldığı ana kadarki haberler zaten bilinir sayılır; KAP'a ulaşılamazsa ertesi günden başlar
+  const top = market.isBist(symbol) ? (await kap.recent(3).catch(() => null))?.items?.[0]?.id ?? null : null;
+  const nid = Number(db.prepare('INSERT INTO theses(symbol, name, created, entry_price, idea, evidence, breaks, break_price, review_date, kap_seen) VALUES(?,?,?,?,?,?,?,?,?,?)').run(symbol, quote.name || null, today(), quote.price, v.idea, v.evidence, v.breaks, v.break_price, v.review_date, top).lastInsertRowid);
   await setAlert(nid);
   return list();
 }

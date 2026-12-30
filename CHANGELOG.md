@@ -48,6 +48,7 @@
 ### Eklenen (sanal portföy ve Tez Kartı)
 - Portföy › Sanal portföy: gerçek para olmadan, kmy'nin gördüğü son fiyatla alım satım; BIST 100, gram altın ve dolarla karşılaştırma. Ayrı tablolarda durur, gerçek portföyü etkilemez.
 - Portföy › Tez Kartı: alış nedeni, fikri değiştirecek koşul, isteğe bağlı fiyat alarmı ve gözden geçirme günü, sonuç ve öğrenilen. "Bu fikir nasıl çöker?" sorusu asistana hazır yazılır.
+- Tez Kartı KAP'a bağlı: kartı olan BIST hissesi hakkında TEZ sınıfında yeni bildirim çıkınca bildirim gelir ve kartta uyarı görünür. Aynı haber bir kez bildirilir; kmy kapalıyken çıkanlar açılınca yakalanır.
 - İkisi de yedeğe dahildir; bunları içermeyen eski yedek mevcut kayıtları silmez.
 
 ### Düzeltilen (asistan)

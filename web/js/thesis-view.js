@@ -1,8 +1,9 @@
 // Portföy › Tez Kartı: neden aldım, ne olursa fikrim değişir, sonunda ne oldu? Not tutar ve hatırlatır; kural koymaz (/api/theses).
-import { api, emit, $, $$, esc, price, pct, cls, dateTR, toast, modal, confirmBox, selectSymbol } from './core.js';
+import { api, on, emit, $, $$, esc, price, pct, cls, dateTR, toast, modal, confirmBox, selectSymbol } from './core.js';
 import { t, tx } from './i18n.js';
 import { parseTr } from './trnum.js';
 import { SPK_NOTE } from './notes.js';
+import { notify } from './chat.js';
 
 const RESULT = { dogru: t('Doğru çıktı'), kismen: t('Kısmen doğru'), yanlis: t('Yanlış çıktı') };
 let host = null, active = () => false, d = null;
@@ -13,14 +14,27 @@ export async function renderThesis(body, isActive) {
   try { d = await api('/theses'); } catch (e) { d = null; if (active()) host.innerHTML = `<div class="card empty">${esc(tx(e.message))}</div>`; return; }
   paint();
 }
+on('ws:thesis.kap', (m) => {
+  const h = m?.hits || [];
+  if (!h.length) return;
+  const x = h[0];
+  const body = h.length === 1
+    ? `${x.symbol}: ${x.latest.summary || x.latest.subject}${x.count > 1 ? ` (+${x.count - 1})` : ''}. ${t('Fikrin hâlâ geçerli mi?')}`
+    : t('Tez kartı olan {n} varlıkta önemli olabilecek KAP haberi var: {s}', { n: h.length, s: h.map((y) => y.symbol).join(', ') });
+  notify(body, [{ label: t('Kartı aç'), run: () => { emit('view', 'portfolio'); emit('pf:go', 'tez'); } }], t('Tez Kartı'));
+  if (host && active()) renderThesis(host, active);
+});
+const newsBlock = (x) => (x.news?.length ? `<div style="margin-top:6px"><b>⚠ ${t('{n} yeni KAP haberi bu tezi etkileyebilir. Fikrin hâlâ geçerli mi?', { n: x.news.length })}</b>
+    ${x.news.slice(0, 5).map((k) => `<div style="margin-top:4px"><button class="ghost" style="text-align:left;white-space:normal" data-kap="${k.id}"><span class="dim num">${dateTR(k.date)}</span> ${esc(k.summary || k.subject)}</button></div>`).join('')}${x.news.length > 5 ? `<div class="dim">${t('ve {n} haber daha', { n: x.news.length - 5 })}</div>` : ''}
+    <div class="row" style="margin-top:6px;flex-wrap:wrap"><button class="btn sec" data-seen="${x.id}">${t('Gördüm')}</button><button class="btn sec" data-effect="${x.id}">${t('Asistana sor: tezimi etkiler mi?')}</button></div></div>` : x.kapError ? `<div class="dim" style="font-size:11px">${t('KAP haberleri şu an kontrol edilemedi.')}</div>` : '');
 const send = async (path, opt, m) => { try { d = await api(path, opt); m?.close(); paint(); } catch (e) { toast(tx(e.message), 'err'); } };
 const part = (l, v) => (v ? `<div style="margin-top:6px"><div class="dim" style="font-size:11px">${l}</div><div style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(v)}</div></div>` : '');
 
 function card(x) {
   const open = x.status === 'open', cur = x.currency === 'TRY' ? '' : ` ${x.currency}`;
   const warn = [x.flags.includes('seviye') && t('Fiyat, belirlediğin seviyenin altında ({v}). Fikrin hâlâ geçerli mi?', { v: price(x.break_price) }), x.flags.includes('tarih') && t('Gözden geçirme günü geldi ({d}).', { d: dateTR(x.review_date) })].filter(Boolean);
-  return `<div class="card ${warn.length ? 'warn' : ''}"><div class="row"><button class="ghost mono" data-sym="${esc(x.symbol)}"><b>${esc(x.symbol)}</b></button><span class="dim" style="font-size:11px">${esc(x.name || '')}</span><span class="spacer"></span>${open ? '' : `<span class="pill">${RESULT[x.result]}</span>`}</div>
-    ${warn.map((w) => `<div>⚠ ${esc(w)}</div>`).join('')}
+  return `<div class="card ${warn.length || x.news?.length ? 'warn' : ''}"><div class="row"><button class="ghost mono" data-sym="${esc(x.symbol)}"><b>${esc(x.symbol)}</b></button><span class="dim" style="font-size:11px">${esc(x.name || '')}</span><span class="spacer"></span>${open ? '' : `<span class="pill">${RESULT[x.result]}</span>`}</div>
+    ${warn.map((w) => `<div>⚠ ${esc(w)}</div>`).join('')}${newsBlock(x)}
     ${part(t('Fikrim'), x.idea)}${part(t('Neye dayanıyor?'), x.evidence)}${part(t('Ne olursa fikrim değişir?'), x.breaks)}${part(t('Ne öğrendim?'), x.lesson)}
     <div class="dim num" style="font-size:11px;margin-top:8px">${dateTR(x.created)}: ${price(x.entry_price)}${cur} → ${open ? t('şimdi') : dateTR(x.closed)}: ${price(x.price)}${cur} <span class="${cls(x.changePct)}">${pct(x.changePct, 1)}</span>${open && x.break_price ? ` · ${t('alarm: {v} altı', { v: price(x.break_price) })}` : ''}${open && x.review_date ? ` · ${t('gözden geçir: {d}', { d: dateTR(x.review_date) })}` : ''}</div>
     <div class="row" style="margin-top:8px;flex-wrap:wrap">${open ? `<button class="btn sec" data-ask="${x.id}">${t('Asistana sor: bu fikir nasıl çöker?')}</button><button class="btn sec" data-ed="${x.id}">${t('Düzenle')}</button><button class="btn sec" data-end="${x.id}">${t('Sonuçlandır')}</button>` : ''}<button class="ghost" data-del="${x.id}">${t('Sil')}</button></div></div>`;
@@ -32,13 +46,20 @@ function paint() {
   host.innerHTML = `<div class="row" style="margin-bottom:12px;flex-wrap:wrap"><button class="btn" id="tzAdd">${t('＋ Yeni tez')}</button>${s.closed ? `<span class="dim">${t('{n} sonuçlanan tez: {a} doğru, {b} kısmen, {c} yanlış', { n: s.closed, a: s.dogru, b: s.kismen, c: s.yanlis })}</span>` : ''}</div>
     ${open.length ? `<div class="grid g2">${open.map(card).join('')}</div>` : `<div class="card empty">${t('Bir varlığı neden aldığını ya da almayı düşündüğünü yaz; sonra dönüp haklı çıkıp çıkmadığına bak. kmy kural koymaz, yalnız not tutar ve istersen hatırlatır.')}</div>`}
     ${done.length ? `<h3 style="margin:16px 0 8px">${t('Sonuçlananlar')}</h3><div class="grid g2">${done.map(card).join('')}</div>` : ''}
-    <p class="muted" style="margin-top:12px">${t(SPK_NOTE)}</p>`;
+    <p class="muted" style="margin-top:12px">${t('BIST hissesi için yazdığın kart, KAP’ta TEZ işaretli yeni haber çıkınca uyarır. Haberler kelimelere göre ayrılır; önemsizler karışabilir, önemli bir haber de kaçabilir.')}</p>
+    <p class="muted">${t(SPK_NOTE)}</p>`;
   const get = (id) => d.items.find((x) => x.id === Number(id));
   $('#tzAdd').onclick = () => edit();
   for (const b of $$('[data-sym]', host)) b.onclick = () => selectSymbol(b.dataset.sym);
   for (const b of $$('[data-ed]', host)) b.onclick = () => edit(get(b.dataset.ed));
   for (const b of $$('[data-end]', host)) b.onclick = () => finish(get(b.dataset.end));
   for (const b of $$('[data-del]', host)) b.onclick = async () => { if (await confirmBox(t('“{x}” silinsin mi?', { x: get(b.dataset.del).symbol }), { danger: true, ok: t('Sil') })) send(`/theses/${b.dataset.del}`, { method: 'DELETE' }); };
+  for (const b of $$('[data-kap]', host)) b.onclick = () => emit('kap:open', Number(b.dataset.kap));
+  for (const b of $$('[data-seen]', host)) b.onclick = () => send(`/theses/${b.dataset.seen}/seen`, { method: 'POST', body: { upTo: get(b.dataset.seen).news[0].id } });
+  for (const b of $$('[data-effect]', host)) b.onclick = () => {
+    const x = get(b.dataset.effect);
+    emit('chat:prefill', t('{s} tezim: “{i}” Fikrimi değiştirecek şey: “{b}” Şu KAP bildirimleri bu tezi etkiler mi (id: {ids})? İçeriklerini get_kap_detail ile oku; her biri için destekliyor, zayıflatıyor ya da ilgisiz de ve nedenini kısaca yaz. Alım ya da satım önerme.', { s: x.symbol, i: x.idea, b: x.breaks, ids: x.news.slice(0, 5).map((k) => k.id).join(', ') }));
+  };
   for (const b of $$('[data-ask]', host)) b.onclick = () => {
     const x = get(b.dataset.ask);
     emit('chat:prefill', t('{s} için yazdığım tezi eleştir. Fikrim: “{i}” Dayanağım: “{e}” Fikrimi değiştirecek şey: “{b}” En güçlü 3 karşı argümanı güncel verilerle ve kaynağıyla yaz; dayanaklarımdan hangisi doğrulanıyor, hangisi doğrulanmıyor, ayır. Alım ya da satım önerme.', { s: x.symbol, i: x.idea, e: x.evidence || '—', b: x.breaks }));

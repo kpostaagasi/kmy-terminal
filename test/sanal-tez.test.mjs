@@ -8,7 +8,7 @@ process.env.BORSA_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'kmy-sanal-')
 globalThis.fetch = async () => { throw new Error('ağ yok'); };
 https.get = () => { throw new Error('ağ yok'); }; // gram altın ve döviz fetch yerine https.get ile gelir
 const { replay, valuePaper, roundQty } = await import('../server/sanal.js');
-const { db, backupTables, restoreBackup } = await import('../server/db.js');
+const { db, cachePut, backupTables, restoreBackup } = await import('../server/db.js');
 for (const m of ['scheduler', 'signal-watch', 'denetim', 'backtest-run', 'dengeleme-kaynak']) await import(`../server/${m}.js`);
 const paper = await import('../server/sanal-db.js');
 const tez = await import('../server/tez.js');
@@ -54,6 +54,28 @@ assert('metin düzenlenince alarm yeniden kurulmaz', alerts()[0].id === aid);
 assert('sonuç seçilmeden kapanmaz', /Sonucu seç/.test(await err(() => tez.close(id, {}))));
 const c = await tez.close(id, { result: 'kismen', lesson: 'ders' });
 assert('kapanınca alarm kalkar, özet güncellenir', alerts().length === 0 && c.stats.kismen === 1 && c.items[0].lesson === 'ders' && /değiştirilemez/.test(await err(() => tez.save({ idea: 'a', breaks: 'b' }, id))));
+
+// ── Tez Kartı ↔ KAP ──
+const N = (nid, signal, stocks, date) => ({ id: nid, signal, stocks, date: `${date}T09:00`, subject: 'Yeni İş İlişkisi', summary: `haber ${nid}` });
+const K = [N(10, 'TEZ', ['THYAO'], '2026-12-01'), N(11, 'TEZ', ['THYAO'], '2026-12-02'), N(12, 'YAPISAL', ['THYAO'], '2026-12-03'), N(13, 'TEZ', ['ASELS'], '2026-12-03'), N(14, 'TEZ', ['ASELS', 'THYAO'], '2026-12-04')];
+const ids = (r) => r.map((i) => i.id).join();
+const base = { status: 'open', symbol: 'THYAO', created: '2026-12-01', kap_seen: null };
+assert('yalnız kartın hissesi ve TEZ sınıfı; yazıldığı gün sayılmaz', ids(tez.kapNews(base, K)) === '14,11');
+assert('görülenler düşer; kapalı kart uyarmaz', ids(tez.kapNews({ ...base, kap_seen: 11 }, K)) === '14' && tez.kapNews({ ...base, status: 'closed' }, K).length === 0);
+const add = (sym) => Number(db.prepare("INSERT INTO theses(symbol, created, entry_price, idea, breaks) VALUES(?, '2026-12-01', 300, 'fikir', 'koşul')").run(sym).lastInsertRowid);
+const k1 = add('THYAO'), k2 = add('GRAM');
+const h1 = await tez.checkKap(K);
+assert('bildirim: tek hisse, 2 haber, en yenisi başta', h1.ok && h1.hits.length === 1 && h1.hits[0].count === 2 && h1.hits[0].latest.id === 14);
+assert('aynı haber ikinci kez bildirilmez, yeni haber bildirilir', (await tez.checkKap(K)).hits.length === 0 && (await tez.checkKap([...K, N(15, 'TEZ', ['THYAO'], '2026-12-05')])).hits[0].count === 1);
+const off = await tez.checkKap(null);
+assert('KAP’a ulaşılamazsa kontrol edildi sayılmaz, kartta belirtilir', !off.ok && off.hits.length === 0 && (await tez.list()).items.find((i) => i.id === k1).kapError === true);
+const span = Math.min(365, Math.ceil((Date.now() - Date.parse('2026-12-01')) / 86400_000) + 1);
+cachePut(`kapc:THYAO:${span}`, K);
+const card1 = async () => (await tez.list()).items.find((i) => i.id === k1);
+assert('kartta haberler görünür', ids((await card1()).news) === '14,11' && (await card1()).kapError === false);
+await tez.markSeen(k1, 11);
+assert('“Gördüm” yalnız gösterilene kadar kapatır', ids((await card1()).news) === '14' && /Geçersiz/.test(await err(() => tez.markSeen(k1, 'x'))));
+await tez.remove(k1); await tez.remove(k2);
 
 // ── Yedek ──
 const dump = Object.fromEntries(backupTables().map((t) => [t, db.prepare(`SELECT * FROM ${t}`).all()]));

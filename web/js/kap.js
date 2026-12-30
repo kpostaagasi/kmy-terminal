@@ -264,8 +264,8 @@ on('kap:filter', (x) => { Object.assign(f, x); $('#kScope').value = f.scope; $('
 on('ws:kap.updated', (m) => {
   if (m.fresh?.length) {
     unread += m.fresh.length; badge();
-    const x = m.fresh[0];
-    toast(`KAP ${SIG_LABEL[x.signal] ? `[${SIG_LABEL[x.signal]}] ` : ''}${x.stocks[0] || ''} — ${x.subject}${m.fresh.length > 1 ? ` (+${m.fresh.length - 1})` : ''}`, '', 8000);
+    const x = m.fresh.find((y) => !m.thesisIds?.includes(y.id)); // Tez Kartı bildirimi ayrıca gelir
+    if (x) toast(`KAP ${SIG_LABEL[x.signal] ? `[${SIG_LABEL[x.signal]}] ` : ''}${x.stocks[0] || ''} — ${x.subject}${m.fresh.length > 1 ? ` (+${m.fresh.length - 1})` : ''}`, '', 8000);
   }
   if (root.classList.contains('active')) load();
 });
