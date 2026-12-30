@@ -4,7 +4,8 @@
 // Toplam K/Z ayrışımı (nakit takibi açıkken):
 //   Toplam değer − Net yatırılan = Açık poz. K/Z + Gerçekleşen K/Z + Temettü + Faiz − Masraf + Kur farkı (gerçekleşen + açık)
 import { db, tx, getSettings } from './db.js';
-import { getQuotes, getHistory, getDividends, normalize, sectorOf, currencyOf, SPECIAL, priceOnDate, isBist, isFund, addBusinessDays } from './market.js';
+import { getQuotes, getHistory, getDividends, normalize, sectorOf, currencyOf, SPECIAL, priceOnDate, isBist, isFund, addBusinessDays, getQuote, usSuggestion } from './market.js';
+import { canonicalUS, isUS, usMessage, foreignSummary, usMarketStatus } from './abd.js';
 import { fundTaxInfo, fundXray, isFundCode } from './funds.js';
 import { loadRules, isStale } from './tax/rules.js';
 import { classify, TAX_CLASSES } from './tax/classify.js';
@@ -117,13 +118,30 @@ export function guessAssetType(symbol) {
   return 'stock';
 }
 
+// Daha önce bu yazımla kaydedilmiş sembol korunur (satışı aynı pozisyondan düşsün); yenisi ABD biçimine çevrilir
+const known = (s) => !!db.prepare('SELECT 1 FROM transactions WHERE symbol = ? LIMIT 1').get(s);
+function storeSymbol(sym) { const s = normalize(sym), c = canonicalUS(s); return c !== s && known(s) ? s : c; }
+
+/** Yeni sembolde yanlış piyasa ve para birimi kaydını önler: "AAPL" BIST hissesi, "APC.F" TL sanılmasın. */
+async function resolveSymbol(t) {
+  if (!t.symbol) return;
+  const s = t.symbol = storeSymbol(t.symbol);
+  if (!t.asset_type && !known(s)) { const u = await usSuggestion(s); if (u) throw new Error(usMessage(s, u)); }
+  if (isUS(s) && !t.asset_type && (await getQuote(s).catch(() => null))?.instrument === 'ETF') t.asset_type = 'etf';
+  if (!t.currency && !SPECIAL[s] && !isUS(s) && /[.=^-]/.test(s) && currencyOf(s) === 'TRY') {
+    const c = (await getQuote(s).catch(() => null))?.currency;
+    if (!CURRENCIES.includes(c)) throw new Error(`${s} için para birimi belirlenemedi; para birimini seç`);
+    t.currency = c;
+  }
+}
+
 export function validateTx(t) {
   const type = String(t.type || '').toUpperCase();
   const meta = TX_META[type];
   if (!meta) throw new Error('Geçersiz işlem tipi');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(t.date || '')) throw new Error('Tarih YYYY-AA-GG biçiminde olmalı');
   if (t.date > new Date(Date.now() + 86400_000).toISOString().slice(0, 10)) throw new Error('İşlem tarihi gelecekte olamaz');
-  const symbol = t.symbol ? normalize(t.symbol) : null;
+  const symbol = t.symbol ? storeSymbol(t.symbol) : null;
   const num = (v, d = 0) => (v === '' || v == null ? d : Number(v));
   let quantity = num(t.quantity, AMOUNT_TYPES.has(type) ? 1 : 0);
   const price = num(t.price);
@@ -183,6 +201,7 @@ export function validateTx(t) {
 // Döviz işlemlerinde kur verilmemişse işlem tarihindeki kapanıştan doldur
 // Döviz işlemlerinde kur verilmemişse işlem günündeki TCMB döviz satış kuru; yoksa piyasa kapanışı
 export async function fillFx(t) {
+  await resolveSymbol(t);
   const c = (t.currency || (t.symbol ? currencyOf(t.symbol) : 'TRY')).toUpperCase();
   if (c !== 'TRY' && !(Number(t.fx_rate) > 0)) {
     const tc = await tcmbRates(t.date).catch(() => null);
@@ -254,6 +273,8 @@ export function computeLedger(txs = allTx()) {
   const cash = new Map();  // platform|para birimi → { amount, cost (TRY) }
   const T = { realized: 0, dividends: 0, interest: 0, staking: 0, fees: 0, commissions: 0, tax: 0, otherFee: 0, dividendTax: 0, deposits: 0, withdrawals: 0, bought: 0, sold: 0, fxRealized: 0 };
   const realizedBySym = {}, dividendsBySym = {};
+  const realizedNative = {}, dividendsNative = {}; // işlem para biriminde (yalnız döviz cinsi işlemler)
+  const addNative = (m, t, v) => { if (t.currency && t.currency !== 'TRY') m[t.symbol] = (m[t.symbol] || 0) + v; };
   const warnings = [];
   const audit = []; // yapısal boşluklar: sessizce yanlış değer üreten durumlar. Arayüzde "bölüm başlığı" olarak gösterilir.
   const flows = []; // yatırımcı nakit akışları (XIRR ve TWR için): { date, amount (TRY, yatırıma giren +) }
@@ -310,6 +331,7 @@ export function computeLedger(txs = allTx()) {
         const r = proceeds - avg * Math.min(q, Math.max(p.qty, 0));
         T.realized += r; realizedBySym[t.symbol] = (realizedBySym[t.symbol] || 0) + r;
         const qq = Math.min(q, Math.max(p.qty, 0));
+        addNative(realizedNative, t, q * t.price - charges - avgN * qq);
         p.cost -= avg * qq; p.costNative -= avgN * qq; p.qty -= q;
         if (Math.abs(p.qty) < 1e-9) { p.qty = 0; p.cost = 0; p.costNative = 0; }
         p.lastPrice = t.price;
@@ -321,7 +343,7 @@ export function computeLedger(txs = allTx()) {
         const p = getPos(t.symbol, plat, t);
         const v = t.quantity * t.price;
         p.qty += t.quantity; p.cost += v * fx; p.costNative += v; p.lastPrice = t.price;
-        T.dividends += v * fx; dividendsBySym[t.symbol] = (dividendsBySym[t.symbol] || 0) + v * fx;
+        T.dividends += v * fx; dividendsBySym[t.symbol] = (dividendsBySym[t.symbol] || 0) + v * fx; addNative(dividendsNative, t, v);
         break;
       }
       case 'FREE':
@@ -365,7 +387,7 @@ export function computeLedger(txs = allTx()) {
         const wh = (t.tax || 0) + (t.fee || 0);
         const net = t.price - wh;
         T.dividends += net * fx; T.dividendTax += wh * fx; T.tax += (t.tax || 0) * fx;
-        dividendsBySym[t.symbol] = (dividendsBySym[t.symbol] || 0) + net * fx;
+        dividendsBySym[t.symbol] = (dividendsBySym[t.symbol] || 0) + net * fx; addNative(dividendsNative, t, net);
         cashFlow(plat, cur, net, fx);
         break;
       }
@@ -411,13 +433,14 @@ export function computeLedger(txs = allTx()) {
     warnings,
     audit,
     totals: T,
-    realizedBySym, dividendsBySym, flows,
+    realizedBySym, dividendsBySym, realizedNative, dividendsNative, flows,
   };
 }
 
 let cache = null;
 let riskCache = new Map();
-function invalidate() { cache = null; riskCache = new Map(); }
+let rev = 0; // hesap sürerken kayıt değişirse eski sonuç önbelleğe yazılmaz
+function invalidate() { rev++; cache = null; riskCache = new Map(); }
 
 async function fxRates() {
   const q = await getQuotes(['USDTRY', 'EURTRY', 'GBPTRY', 'CHFTRY', 'JPYTRY']);
@@ -469,6 +492,7 @@ const money0 = (n) => Math.round(n).toLocaleString('tr-TR');
 
 export async function summary() {
   if (cache && Date.now() - cache.at < 10_000) return cache.data;
+  const at0 = rev;
   const txs = allTx();
   const L = computeLedger(txs);
   // Vergi tahmini için FIFO lotları (yalnız vergi; K/Z ortalama maliyetle kalır)
@@ -484,10 +508,13 @@ export async function summary() {
   const fundInfo = Object.fromEntries(await Promise.all(fundSyms.map(async (s) => [s, await fundTaxInfo(s).catch(() => null)])));
   let value = 0, cost = 0, dayChange = 0;
   const unknownTax = [], assumedTax = [], unverifiedTax = [];
-  const holdings = L.holdings.map((h) => {
-    const q = quotes[h.symbol];
+  const holdings = L.holdings.map((h0) => {
+    const q = quotes[h0.symbol];
+    // Eskiden "hisse" kaydedilmiş yurt dışı ETF'ler; kullanıcının seçtiği tür önceliklidir
+    const h = q?.instrument === 'ETF' && isUS(h0.symbol) && h0.asset_type === 'stock' ? { ...h0, asset_type: userTypes[h0.symbol] || 'etf' } : h0;
     const m = manual[h.symbol];
     const qCur = q?.currency || h.currency || 'TRY';
+    const currencyMismatch = !!q?.currency && ['stock', 'etf'].includes(h.asset_type) && h.currency !== q.currency;
     const rate = fx[qCur];
     let price, priceSource, priceTime = null;
     if (q?.price != null) { price = q.price; priceSource = q.delayed ? 'gecikmeli' : 'canlı'; priceTime = q.time; }
@@ -530,13 +557,13 @@ export async function summary() {
     const netSell = gross == null ? null : gross - tax;
     const realizedNow = netSell == null ? null : netSell - h.cost;
     // Döviz cinsi varlıkta K/Z = fiyat etkisi (kendi para biriminde) + kur etkisi; toplamları pnl'e eşittir
-    const split = qCur !== 'TRY' && v != null && h.costNative > 0
+    const split = qCur !== 'TRY' && v != null && h.costNative > 0 && !currencyMismatch
       ? { pnlPrice: (price - h.costNative / h.qty) * h.qty * rate.now, pnlFx: h.costNative * rate.now - h.cost } : {};
     return {
-      ...split, country: countryOf(h.symbol, h.asset_type, qCur),
+      ...split, currencyMismatch, country: countryOf(h.symbol, h.asset_type, qCur),
       symbol: h.symbol, name: q?.name || universe.stock(h.symbol)?.name || SPECIAL[h.symbol]?.name || h.symbol,
       asset_type: h.asset_type, assetLabel: ASSET_TYPES[h.asset_type] || h.asset_type,
-      sector: sectorOf(h.symbol), currency: qCur, platforms: h.platforms,
+      sector: isUS(h.symbol) && h.asset_type === 'etf' && sectorOf(h.symbol) === 'ABD Hisse' ? 'ABD ETF' : sectorOf(h.symbol), currency: qCur, platforms: h.platforms,
       qty: h.qty, avgCost: h.cost / h.qty, avgCostNative: h.costNative / h.qty, cost: h.cost,
       price, priced: priceSource !== 'son işlem', priceSource, priceTime, changePct: q?.changePct ?? null,
       value: v, dayChange: dc, pnl: v != null ? v - h.cost : null, pnlPct: v != null && h.cost ? (v / h.cost - 1) * 100 : null,
@@ -621,6 +648,8 @@ export async function summary() {
   // TEFAS fonu / mevduat: aylardır değişmeyen fiyat portföyü şişirir ya da şişirmez
   const stale = holdings.filter((h) => ['fund', 'bond'].includes(h.asset_type) && daysSince(h.priceTime || h.firstDate) > 45);
   if (stale.length) addAudit({ code: 'stale_price', severity: 'bilgi', title: 'Fon fiyatı aylardır güncellenmiyor', detail: `${stale.map((h) => `${h.symbol} (${daysSince(h.priceTime || h.firstDate)} gündür)`).join(', ')} — değerleme eski fiyattan yapılıyor`, action: 'Fiyat güncelle' });
+  const mism = holdings.filter((h) => h.currencyMismatch);
+  if (mism.length) addAudit({ code: 'currency_mismatch', severity: 'kritik', title: 'İşlem para birimi yanlış olabilir', detail: `${mism.map((h) => h.symbol).join(', ')} — alış TL olarak kayıtlı ama fiyatı döviz; kâr/zarar yanlış görünür`, action: 'İşlemin para birimini düzelt' });
   // Kur boşluğu: canlı kuru olmayan ya da işlem günü kuru 1 olarak kaydedilmiş yabancı para
   const noRate = [...new Set([...cashRows.map((c) => c.currency), ...holdings.map((h) => h.currency)].filter((c) => c && c !== 'TRY' && !fx[c]))];
   const badRate = db.prepare("SELECT DISTINCT currency FROM transactions WHERE currency <> 'TRY' AND (fx_rate IS NULL OR fx_rate <= 1)").all().map((r) => r.currency);
@@ -686,11 +715,11 @@ export async function summary() {
     warnings,
     audit,
     holdings, positions,
+    foreign: { groups: foreignSummary(holdings, L.closed, L.realizedNative, L.dividendsNative), usMarket: usMarketStatus() },
     closed: L.closed.map((c) => ({ symbol: c.symbol, realized: L.realizedBySym[c.symbol] || 0, dividends: L.dividendsBySym[c.symbol] || 0 })),
   };
   data.distribution = distribution(data);
-  recordSnapshot(total, netInvested);
-  cache = { at: Date.now(), data };
+  if (at0 === rev) { recordSnapshot(total, netInvested); cache = { at: Date.now(), data }; }
   return data;
 }
 
@@ -1020,8 +1049,9 @@ const std = (a) => { const m = mean(a); return Math.sqrt(a.reduce((x, y) => x + 
 async function fullSeries() {
   const hit = riskCache.get('series');
   if (hit && Date.now() - hit.at < 5 * 60_000) return hit.data;
+  const own = riskCache; // kayıt değişirse harita yenilenir; eski seri yenisine yazılmaz
   const series = await valueSeries();
-  riskCache.set('series', { at: Date.now(), data: series });
+  own.set('series', { at: Date.now(), data: series });
   return series;
 }
 

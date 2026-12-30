@@ -197,6 +197,7 @@ route('GET', '/api/history/:symbol', async ({ p, q }) => {
   return { symbol: market.normalize(p.symbol), bars, indicators: q.get('ind') ? indicatorSeries(bars) : undefined };
 });
 route('GET', '/api/technical/:symbol', async ({ p }) => technicalSummary(await market.getHistory(p.symbol, '2y', '1d')));
+route('GET', '/api/us-hint/:symbol', async ({ p }) => ({ us: await market.usSuggestion(p.symbol) }));
 route('GET', '/api/search', async ({ q }) => market.search(q.get('q')));
 route('GET', '/api/news', async ({ q }) => market.news(q.get('q') || 'Borsa Istanbul'));
 route('GET', '/api/dividends/:symbol', async ({ p }) => market.getDividends(p.symbol));

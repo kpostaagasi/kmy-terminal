@@ -3,6 +3,7 @@ import { db } from './db.js';
 import * as market from './market.js';
 import * as scheduler from './scheduler.js';
 import * as kap from './kap.js';
+import { canonicalUS, usMessage } from './abd.js';
 
 const RESULTS = ['dogru', 'kismen', 'yanlis'];
 const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Istanbul' });
@@ -89,7 +90,9 @@ export async function save(b, id = null) {
     if (old.break_price !== v.break_price) await setAlert(id);
     return list();
   }
-  const symbol = market.normalize(b.symbol), quote = symbol ? await market.getQuote(symbol).catch(() => null) : null;
+  const symbol = canonicalUS(market.normalize(b.symbol)), us = await market.usSuggestion(symbol);
+  if (us) throw new Error(usMessage(symbol, us));
+  const quote = symbol ? await market.getQuote(symbol).catch(() => null) : null;
   if (!(quote?.price > 0)) throw new Error('Sembol bulunamadı ya da fiyatı alınamadı');
   // Yazıldığı ana kadarki haberler zaten bilinir sayılır; KAP'a ulaşılamazsa ertesi günden başlar
   const top = market.isBist(symbol) ? (await kap.recent(3).catch(() => null))?.items?.[0]?.id ?? null : null;

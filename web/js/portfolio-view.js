@@ -5,6 +5,7 @@ import { spkTop, stampAt, taxNote } from './notes.js';
 import { t, tx, lang, locale } from './i18n.js';
 import { renderRebalance } from './rebalance-view.js';
 import { lookthroughHtml } from './fund-view.js';
+import { foreignHtml } from './foreign-view.js';
 import { renderPaper } from './paper-view.js';
 import { renderThesis } from './thesis-view.js';
 
@@ -49,8 +50,13 @@ function stampHtml() {
     manual.length && t('elle girilen: {s}', { s: esc(manual.join(', ')) }), last.length && `<b>${t('piyasa fiyatı yok, son işlem fiyatı kullanıldı: {s}', { s: esc(last.join(', ')) })}</b>`,
   ].filter(Boolean).join(' · ');
 }
+let loadNo = 0;
 async function load() {
-  try { data = await api('/portfolio'); } catch (e) { data = null; toast(tx(e.message), 'err'); }
+  const no = ++loadNo; // peş peşe yenilemede geç gelen eski yanıt yenisinin üstüne yazılmasın
+  let d = null;
+  try { d = await api('/portfolio'); } catch (e) { if (no === loadNo) toast(tx(e.message), 'err'); }
+  if (no !== loadNo) return;
+  data = d;
   render();
 }
 
@@ -270,6 +276,7 @@ function renderHoldings() {
       <td style="white-space:nowrap"><button class="ghost" data-buy="${esc(x.symbol)}">${t('Al')}</button> <button class="ghost" data-sell="${esc(x.symbol)}">${t('Sat')}</button>${x.priceSource === 'son işlem' || x.priceSource === 'manuel' ? ` <button class="ghost" data-price="${esc(x.symbol)}">${t('Fiyat gir')}</button>` : ''} <button class="ghost" data-tax="${esc(x.symbol)}" title="${esc(t('Vergi sınıfını gör veya değiştir'))}">${t('Vergi')}</button></td></tr>`).join('')}</tbody>
     <tfoot><tr><td colspan="7">${t('Toplam (nakit hariç)')}</td><td class="r num ${cls(tot.target.weightedUpsidePct)}" title="${esc(targetStripTip(tot.target))}">${tot.target.weightedUpsidePct == null ? '—' : pct(tot.target.weightedUpsidePct, 1)}</td><td class="r num">${money(tot.holdingsValue)}</td><td></td><td class="r num ${cls(tot.unrealized)}">${money(tot.unrealized)}</td><td class="r num ${cls(tot.unrealizedPct)}">${pct(tot.unrealizedPct)}</td><td class="r num">${money(data.holdings.reduce((a, x) => a + x.dividends, 0))}</td><td></td></tr></tfoot>
   </table></div></div>
+  ${foreignHtml(data.foreign)}
   ${data.closed.length ? `<div class="card" style="margin-top:12px"><h3>${t('Kapanmış pozisyonlar')}</h3><table class="t"><thead><tr><th>${t('Sembol')}</th><th class="r">${t('Gerçekleşen K/Z')}</th><th class="r">${t('Temettü')}</th></tr></thead><tbody>${data.closed.map((c) => `<tr class="click" data-s="${esc(c.symbol)}"><td class="mono">${esc(c.symbol)}</td><td class="r num ${cls(c.realized)}">${money(c.realized)}</td><td class="r num">${money(c.dividends)}</td></tr>`).join('')}</tbody></table></div>` : ''}`;
   $$('th[data-k]', body).forEach((th) => th.onclick = () => { if (sortKey === th.dataset.k) sortDir *= -1; else { sortKey = th.dataset.k; sortDir = -1; } localSet('pfSort', sortKey); renderHoldings(); });
   const applyFilter = () => {
@@ -810,7 +817,7 @@ export async function openTxModal(init = {}) {
     body: `<form id="txForm" class="form-grid">
       <div class="field"><label>${t('İşlem türü')}</label><select name="type">${Object.entries(T).map(([k, l]) => `<option value="${k}" ${v.type === k ? 'selected' : ''}>${esc(tx(l))}</option>`).join('')}</select></div>
       <div class="field"><label>${t('Tarih')}</label><input type="date" name="date" value="${esc(v.date)}" max="${today()}" required>${v.date_source === 'varsayılan' ? `<div class="dim" style="font-size:10.5px">${t('Bu tarih varsayıldı. Kaydettiğinizde doğrulanmış sayılır.')}</div>` : ''}</div>
-      <div class="field" data-f="symbol"><label id="symLbl">${t('Sembol')}</label><input name="symbol" value="${esc(v.symbol || '')}" placeholder="${esc(t('THYAO, AAPL.US, GRAM, fon kodu…'))}" autocomplete="off"></div>
+      <div class="field" data-f="symbol"><label id="symLbl">${t('Sembol')}</label><input name="symbol" value="${esc(v.symbol || '')}" placeholder="${esc(t('THYAO, AAPL.US, GRAM, fon kodu…'))}" autocomplete="off"><div id="usHint" style="font-size:12px"></div></div>
       <div class="field" data-f="asset"><label>${t('Varlık sınıfı')}</label><select name="asset_type"><option value="">${t('Otomatik')}</option>${Object.entries(A).map(([k, l]) => `<option value="${k}" ${v.asset_type === k ? 'selected' : ''}>${esc(tx(l))}</option>`).join('')}</select></div>
       <div class="field" data-f="qty"><label id="qtyLbl">${t('Miktar')}</label><input type="number" step="any" name="quantity" value="${v.quantity ?? ''}"></div>
       <div class="field" data-f="price"><label id="priceLbl">${t('Birim fiyat')}</label><input type="number" step="any" name="price" value="${v.price != null ? Math.round(v.price * 1e6) / 1e6 : ''}"></div>
@@ -895,6 +902,20 @@ export async function openTxModal(init = {}) {
   };
   f.addEventListener('input', sync);
   sync();
+  // ABD hissesi: ".US" unutulursa öneri; doğru yazılırsa para birimi USD seçilir ve kur alanı görünür
+  let autoUsd = false;
+  const usHint = async () => {
+    const s = f.symbol.value.trim().toUpperCase(), us = /\.US$|^[A-Z]{1,5}-[A-Z]{1,2}$/.test(s), el = $('#usHint', f);
+    if (us && !f.currency.value) { f.currency.value = 'USD'; autoUsd = true; } else if (!us && autoUsd && f.currency.value === 'USD') { f.currency.value = ''; autoUsd = false; }
+    sync();
+    el.innerHTML = '';
+    if (!/^[A-Z]{1,5}$/.test(s)) return;
+    const r = await api(`/us-hint/${encodeURIComponent(s)}`).catch(() => null);
+    if (!r?.us || f.symbol.value.trim().toUpperCase() !== s) return;
+    el.innerHTML = `${t('BIST ya da TEFAS’ta yok. ABD’deki {n} mi?', { n: `<b>${esc(r.us.name)}</b>` })} <button type="button" class="btn sec">${t('{s} kullan', { s: esc(r.us.symbol) })}</button>`;
+    $('button', el).onclick = () => { f.symbol.value = r.us.symbol; f.symbol.dispatchEvent(new Event('change', { bubbles: true })); };
+  };
+  if (!editing) { f.symbol.addEventListener('change', usHint); if (v.symbol) usHint(); }
   f.symbol.addEventListener('change', async () => {
     if (!f.price.value && f.symbol.value && ['BUY', 'SELL'].includes(f.type.value)) { const q = await api(`/quote/${encodeURIComponent(f.symbol.value)}`).catch(() => null); if (q?.price) { f.price.value = q.price; sync(); } }
   });

@@ -3,6 +3,7 @@
 import { db, tx } from './db.js';
 import * as market from './market.js';
 import * as universe from './universe.js';
+import { canonicalUS, usMessage } from './abd.js';
 import { replay, valuePaper, roundQty } from './sanal.js';
 
 const BENCH = { XU100: 'BIST 100', GRAM: 'Gram altın', USDTRY: 'Dolar' };
@@ -50,7 +51,8 @@ export async function trade(b) {
   const a = account();
   if (!a) throw new Error('Önce sanal portföyü başlat');
   if (!['BUY', 'SELL'].includes(b.side)) throw new Error('İşlem yönü geçersiz');
-  const symbol = market.normalize(b.symbol);
+  const symbol = canonicalUS(market.normalize(b.symbol)), us = await market.usSuggestion(symbol);
+  if (us) throw new Error(usMessage(symbol, us));
   if (!symbol || market.INDICES.includes(symbol)) throw new Error('Bu sembol alınıp satılamaz');
   if (market.isBist(symbol) && !universe.listed(symbol)) throw new Error('Sembol bulunamadı');
   const cur = market.currencyOf(symbol), q = await market.getQuotes(cur === 'TRY' ? [symbol] : [symbol, `${cur}TRY`]), quote = q[symbol], fx = cur === 'TRY' ? 1 : q[`${cur}TRY`]?.price;

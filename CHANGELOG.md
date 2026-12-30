@@ -45,6 +45,16 @@
 - KAP paneli fonları da gösterir (fon kodu seçilince; aylık Portföy Dağılım Raporu dahil). Fon kartından raporu asistana okutma ve ortak hisseleri sordurma: mesaj hazır yazılır, kullanıcı gönderir.
 - Terminal › KARŞ: fonlar yan yana (getiri, içerik, ücret, risk, büyüklük, para girişi).
 
+### Eklenen (yurt dışı hisse ve ETF)
+- Portföy › Varlıklar: yurt dışı hisse ve ETF'lerin kendi para birimiyle maliyeti, kâr/zararı, satış kazancı ve net temettüsü; TL kâr/zararın fiyat ve kur etkisi. ABD seans durumu (NYSE tatilleri ve erken kapanışlar dahil) Türkiye saatiyle.
+- "AAPL", "VOO" gibi kodlar artık BIST hissesi ya da TEFAS fonu sayılmaz; ABD karşılığı önerilir. ABD ETF'leri ayrı tür olarak tanınır.
+
+### Düzeltilen (portföy özeti)
+- İşlemler peş peşe eklenince ekran birkaç saniye eski özeti gösterebiliyordu.
+
+### Düzeltilen (yurt dışı hisse)
+- BRK-B gibi tireli ABD kodları ve başka ülke borsalarındaki hisseler TL kaydediliyor, sahte kâr gösteriyordu. Eski hatalı kayıtlar için uyarı verilir.
+
 ### Değişen (yasal uyarılar)
 - SPK uyarısı (III-37.1 EK/3) Portföy, Finansal Durum, Terminal ve Raporlar'da içerikten önce ve aynı yazı boyutunda gösterilir; ilk açılış onayında da tam metin yer alır.
 - Asistan sohbetinin başında EK/4 uyarısı; vergiden söz eden yanıtların altında vergi uyarısı.

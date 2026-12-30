@@ -172,7 +172,7 @@ export function toolSpecs(notify = () => {}) {
       schema: {
         date: z.string().describe('YYYY-AA-GG'), type: z.enum(Object.keys(portfolio.TX_META)),
         symbol: z.string().optional(), quantity: z.number().optional(), price: z.number().optional(), fee: z.number().optional(),
-        currency: z.string().optional(), fx_rate: z.number().optional(), platform: z.string().optional(), to_platform: z.string().optional(),
+        currency: z.string().optional().describe('ABD hissesi AAPL.US biçiminde yazılır ve USD sayılır'), fx_rate: z.number().optional(), platform: z.string().optional(), to_platform: z.string().optional(),
         to_currency: z.string().optional(), to_amount: z.number().optional(), asset_type: z.string().optional(), strategy: z.string().optional(), notes: z.string().optional(),
       },
       handler: async (t) => { const r = await portfolio.addTransaction(t); notify('portfolio.changed', {}); return r; },

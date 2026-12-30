@@ -14,6 +14,8 @@ const HOLIDAYS = {
   'Kurban Bayramı': 'Eid al-Adha',
   'Ramazan Bayramı arifesi': 'Eid al-Fitr eve',
   'Kurban Bayramı arifesi': 'Eid al-Adha eve',
+  // NYSE (server/abd.js)
+  'Martin Luther King Günü': 'Martin Luther King Jr. Day', 'Başkanlar Günü': "Washington's Birthday", 'Kutsal Cuma': 'Good Friday', 'Anma Günü': 'Memorial Day', 'Bağımsızlık Günü': 'Independence Day', 'İşçi Bayramı': 'Labor Day', 'Şükran Günü': 'Thanksgiving Day', Noel: 'Christmas Day',
   'Cumhuriyet Bayramı arifesi': 'Republic Day eve',
 };
 
@@ -432,6 +434,9 @@ export const patterns = [
   [/^Tatil: (.+)$/, (m, h) => `Holiday: ${HOLIDAYS[h] || h}`],
   [/^(Seans öncesi|Açılış seansı|Sürekli işlem|Kapanış seansı) \(yarım gün: (.+)\)$/, (m, s, h) => `${EN[s]} (half day: ${HOLIDAYS[h] || h})`],
 
+  [/^(\S+) BIST ya da TEFAS listesinde yok\. ABD'deki (.+) için (\S+) yaz\.$/, '$1 is not on BIST or TEFAS. For $2 in the US, enter $3.'],
+  [/^(\S+) için para birimi belirlenemedi; para birimini seç$/, 'Could not determine the currency of $1; choose the currency'],
+  [/^(.+) — alış TL olarak kayıtlı ama fiyatı döviz; kâr\/zarar yanlış görünür$/, '$1: the purchase is recorded in TRY but the price is in foreign currency; P/L will look wrong'],
   [/^Hisse verisi yetersiz \((\d+)\/(\d+)\)$/, 'Not enough stock data ($1/$2)'],
 
   // ── Dengeleme (server/dengeleme.js) ──
