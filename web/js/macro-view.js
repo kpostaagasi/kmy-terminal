@@ -1,6 +1,7 @@
-// MAKRO sayfası: Türkiye ve ABD göstergeleri + açıklama takvimi (GET /api/macro). Veriyi sunucu resmî kaynaktan
+// Makro sekmesi: Türkiye ve ABD göstergeleri + açıklama takvimi (GET /api/macro). Veriyi sunucu resmî kaynaktan
 // düz kodla çeker; buradaki açıklamalar sabit metindir, yapay zekâ kullanılmaz.
-import { api, $, esc, num, dateTR, timeTR } from './core.js';
+import { spkTop, spkEnd } from './notes.js';
+import { on, api, $, esc, num, dateTR, timeTR } from './core.js';
 import { t, tx, locale } from './i18n.js';
 
 const NAMES = {
@@ -71,7 +72,7 @@ const eventRow = (e, now) => `<tr class="${e.at <= now ? 'dim' : ''}"><td class=
     <td class="r num">${e.actual != null ? `<b>${val(e.id, e.actual)}</b>${e.surprise != null ? `<div class="dim mk-s">${e.surprise ? t('beklentiden {v} puan', { v: signed(e.surprise) }) : t('beklenen gibi')}</div>` : ''}` : e.at <= now ? link(e.url, t('kaynakta gör')) : `<span class="dim">${t('bekleniyor')}</span>`}</td></tr>`;
 
 let seq = 0, timer = null;
-export async function loadMacro(host, isVisible) {
+async function loadMacro(host, isVisible) {
   const my = ++seq;
   if (!host.childElementCount) host.innerHTML = `<div class="dim"><span class="spinner"></span> ${t('yükleniyor…')}</div>`;
   let r;
@@ -93,3 +94,10 @@ export async function loadMacro(host, isVisible) {
   clearInterval(timer);
   timer = setInterval(() => { if (!isVisible()) { clearInterval(timer); timer = null; } else if (!document.hidden) loadMacro(host, isVisible); }, 15 * 60_000);
 }
+
+const root = $('#view-macro');
+root.innerHTML = `<div class="pad">${spkTop()}<div class="kt-pagehead" style="margin-bottom:8px"><span>${t('Makro')}</span><span class="dim">${t('Türkiye ve ABD ekonomik verileri · resmî kaynaklardan')}</span></div>
+  <div class="card" id="mkBody"></div>${spkEnd()}</div>`;
+const isActive = () => root.classList.contains('active'), refresh = () => { if (isActive()) loadMacro($('#mkBody'), isActive); };
+on('view:shown', refresh);
+on('app:refresh', refresh);

@@ -1,5 +1,5 @@
 // Sağ panel Raporlar + PDF sekmeleri: kurum raporu akışı, arşiv (ajan + kurum raporları), önizleme
-import { spkTop } from './notes.js';
+import { spkTop, spkEnd } from './notes.js';
 import { state, on, emit, api, $, $$, esc, md, dateTR, toast, confirmBox, askAgent, localGet, localSet, modal, debounce, price, pct } from './core.js';
 import { t, tx } from './i18n.js';
 
@@ -7,7 +7,7 @@ const root = $('#rtab-reports');
 const pdf = $('#rtab-pdf');
 const EMPTY_PDF = `<div class="empty" style="margin:auto">${t('Raporlar sekmesinden bir rapor seçin.')}</div>`;
 const ALL_BROKERS = `<option value="">${t('Tüm kurumlar')}</option>`;
-root.innerHTML = `<div class="reports"><div style="padding:8px 8px 0">${spkTop()}</div>
+root.innerHTML = `<div class="reports"><div class="rp-note">${spkTop()}</div>
   <div class="report-list">
     <div class="panel-head"><span>${t('Raporlar')}</span><div class="head-actions"><button class="symlock" id="rLock" hidden title="${t('Sembol kipini kaldır')}"><span></span><span class="tab-x">✕</span></button><button class="icon-btn sm" id="rUpload" title="${t('Kurum raporu veya PDF yükle')}">⇪</button><button class="icon-btn sm" id="rRefresh" title="${t('Yenile')}">↻</button></div></div>
     <div class="seg" id="rKind" style="margin:8px 8px 0;display:flex;flex-wrap:wrap"><button data-k="akis" style="flex:1 1 30%" title="${t('Aracı kurumların yeni yayımladığı şirket raporları')}">${t('Akış')}</button><button data-k="konsensus" style="flex:1 1 30%" title="${t('Kurumların hedef fiyat ve tavsiye konsensüsü')}">${t('Konsensüs')}</button><button data-k="all" style="flex:1 1 30%">${t('Arşiv')}</button><button data-k="ajan" style="flex:1 1 30%">${t('Asistan')}</button><button data-k="kurum" style="flex:1 1 30%">${t('Kurum')}</button></div>
@@ -37,6 +37,7 @@ root.innerHTML = `<div class="reports"><div style="padding:8px 8px 0">${spkTop()
     <div style="padding:8px"><button class="ghost" id="rBrokerAsk" style="width:100%">${t('Kurum görüşlerini asistanla topla')}</button></div>
     </div>
   </div>
+  <div class="rp-note">${spkEnd()}</div>
 </div>`;
 pdf.innerHTML = `<div class="report-view" id="rView">${EMPTY_PDF}</div>`;
 // PDF sekmesi yalnız bir rapor açıkken görünür; Kapat (veya sekmedeki ✕) sekmeyi kaldırır

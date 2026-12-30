@@ -318,7 +318,7 @@
 @media (max-width: 900px) { .rb-grid { grid-template-columns: 1fr; } }
 input.rb-in { width: 70px; text-align: right; }
 
-/* MAKRO sayfası */
+/* Makro sekmesi */
 .mk-t td { vertical-align: top; }
 .mk-t .mk-s { font-size: 11px; line-height: 1.4; margin-top: 2px; }
 .mk-t td.kt-wrap { white-space: normal; min-width: 220px; max-width: 520px; }

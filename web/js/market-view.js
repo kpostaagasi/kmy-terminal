@@ -1,6 +1,6 @@
 // kmy terminal sekmesi: ana ekran, sembol sayfaları (özet · finans · skor · değer · karşılaştırma),
 // piyasa sayfaları (tarayıcı · sektör haritası · piyasa özeti) ve alttaki komut satırı
-import { spkTop, stampAt } from './notes.js';
+import { spkTop, spkEnd, stampAt } from './notes.js';
 import { xrayHtml, compareHtml } from './fund-view.js';
 import { state, on, emit, api, $, $$, h, esc, md, num, price, pct, cls, compact, dateTR, css, toast, modal, selectSymbol, askAgent, localGet, localSet, timeTR, sqlDate, srcTag, debounce, confirmBox, openPdfViewer, today } from './core.js';
 import { baseOptions, makeChart, palette } from './charts.js';
@@ -10,12 +10,11 @@ import { openKapDetail, signalPill } from './kap.js';
 import { t, tx, lang, locale } from './i18n.js';
 import { initBacktest } from './backtest-view.js';
 import { toIcs } from './cal-ics.js';
-import { loadMacro } from './macro-view.js';
 
 const root = $('#view-market');
 const enc = encodeURIComponent;
 const SYM_PAGES = ['sum', 'fin', 'score', 'value', 'comp'];
-const PAGES = ['home', ...SYM_PAGES, 'screen', 'sectors', 'market', 'calendar', 'macro'];
+const PAGES = ['home', ...SYM_PAGES, 'screen', 'sectors', 'market', 'calendar'];
 const FKEYS = [['sum', t('ÖZET')], ['fin', t('FİNANS')], ['score', t('SKOR')], ['value', t('DEĞER')], ['comp', t('KARŞ')]];
 const SHORT = [t('[kısa]ÖZET'), t('[kısa]FİN'), t('[kısa]SKOR'), t('[kısa]DEĞER'), t('[kısa]KARŞ')];
 const RANGES = [['1d', t('1G')], ['5d', t('1H')], ['1mo', t('1A')], ['3mo', t('3A')], ['6mo', t('6A')], ['ytd', t('YBB')], ['1y', t('1Y')], ['5y', t('5Y')], ['max', t('Tümü')]];
@@ -86,7 +85,6 @@ root.innerHTML = `
 </header>
 <nav class="kt-fkeys" id="ktFkeys">
   ${FKEYS.map(([k, l], i) => `<button class="kt-fk" role="tab" aria-selected="${i === 0}" data-pg="${k}" title="${t('Kısayol: {k}', { k: i + 1 })}"><i>${i + 1})</i> ${l}</button>`).join('')}
-  <button class="kt-fk" role="tab" aria-selected="false" data-pg="macro" title="${t('Kısayol: {k}', { k: 6 })}"><i>6)</i> ${t('MAKRO')}</button>
   <span class="kt-cur" id="ktCur"></span>
   <span class="kt-spacer"></span>
   <button class="kt-fk kt-tool" id="ktReload" title="${t('Bu sayfanın verilerini yenile')}" aria-label="${t('Bu sayfanın verilerini yenile')}">⟳<span class="kt-lbl"> ${t('YENİLE')}</span></button>
@@ -108,7 +106,6 @@ root.innerHTML = `
         <button class="kt-qbtn" data-go="sectors"><b>${t('SEKTÖR HARİTASI')}</b><span>${t('piyasa genel bakış')}</span></button>
         <button class="kt-qbtn" data-go="market"><b>${t('PİYASA ÖZETİ')}</b><span>${t('endeksler, hareketliler, takvim')}</span></button>
         <button class="kt-qbtn" data-go="calendar"><b>${t('TAKVİM')}</b><span>${t('temettü, TCMB, TÜFE, bilanço')}</span></button>
-        <button class="kt-qbtn" data-go="macro"><b>${t('MAKRO')}</b><span>${t('enflasyon, faiz, işsizlik, büyüme')}</span></button>
       </div>
     </div>
     <div class="kt-statcards" id="ktStats"></div>
@@ -246,10 +243,7 @@ root.innerHTML = `
     </div></div>
   </section>
 
-  <section class="kt-page" data-page="macro" hidden>
-    <div class="kt-pagehead"><span>${t('MAKRO')}</span><span class="dim">${t('Türkiye ve ABD ekonomik verileri · resmî kaynaklardan')}</span></div>
-    <div class="kt-panel"><div class="kt-pb" id="mkBody"></div></div>
-  </section>
+  ${spkEnd()}
 </div>
 <footer class="kt-cmd">
   <label class="kt-prompt" for="ktCmd">KMY&gt;</label>
@@ -289,7 +283,7 @@ const D = {
 const purge = (test) => { for (const k of [...memo.keys()]) if (test(k)) memo.delete(k); };
 
 // ── Sayfa yönetimi ────────────────────────────────
-const RENDER = { home: renderHome, sum: renderSum, fin: renderFin, score: renderScore, value: renderValue, comp: renderComp, screen: () => runScreen(), sectors: loadMarket, market: renderMarketPage, calendar: loadCalPage, macro: () => loadMacro($('#mkBody'), () => page === 'macro' && root.classList.contains('active')) };
+const RENDER = { home: renderHome, sum: renderSum, fin: renderFin, score: renderScore, value: renderValue, comp: renderComp, screen: () => runScreen(), sectors: loadMarket, market: renderMarketPage, calendar: loadCalPage };
 function ensure(pg, force = false) {
   const key = SYM_PAGES.includes(pg) ? curSym : '*';
   if (!force && rendered[pg] === key) return;
@@ -311,7 +305,7 @@ function showPage(pg) {
   if (pg === 'home') drawRecent();
   if (changed) body.scrollTop = 0;
   hideHelp();
-  ensure(pg, pg === 'calendar' || pg === 'macro'); // takvim her gösterilişte yenilenir: gece yarısından sonra "Bugün" ve "Yarın" eski kalmasın
+  ensure(pg, pg === 'calendar'); // takvim her gösterilişte yenilenir: gece yarısından sonra "Bugün" ve "Yarın" eski kalmasın
   requestAnimationFrame(() => resizeCharts(pg));
   emit('kt:page', pg);
 }
@@ -1639,7 +1633,6 @@ alias('screen', 'TARA', 'TARAYICI', 'SCREEN', 'SCREENER');
 alias('sectors', 'SEKTOR', 'SEKTORLER', 'SECTORS', 'SECTOR');
 alias('market', 'PIYASA', 'MARKET');
 alias('calendar', 'TAKVIM', 'CAL', 'CALENDAR');
-alias('macro', '6', 'MAKRO', 'MACRO');
 const HELP_WORDS = new Set(['HELP', 'YARDIM', '?']);
 const isTicker = (s) => /^[A-Z0-9][A-Z0-9.=^-]{0,14}$/.test(s);
 function exec(raw) {
@@ -1647,6 +1640,7 @@ function exec(raw) {
   if (!parts.length) return;
   const [a, b] = parts;
   if (HELP_WORDS.has(a)) { showHelp(); return; }
+  if (!b && (a === 'MAKRO' || a === 'MACRO')) { emit('view', 'macro'); return; } // kendi sekmesinde
   const pa = ALIAS[a], pb = b ? ALIAS[b] : null;
   if (pa && !b) { showPage(pa); return; }
   if (pa && b && !pb && isTicker(b)) { openSymbol(b, SYM_PAGES.includes(pa) ? pa : 'sum'); return; }
@@ -1696,7 +1690,6 @@ document.addEventListener('keydown', (e) => {
   if (overlayOpen() || typing(e.target) || e.target.closest?.('.xterm')) return;
   if (e.key === '/') { e.preventDefault(); cmd.focus(); return; }
   if (/^[1-5]$/.test(e.key)) { e.preventDefault(); showPage(SYM_PAGES[Number(e.key) - 1]); return; }
-  if (e.key === '6') { e.preventDefault(); showPage('macro'); return; }
   if (e.key === 'Escape') { if (!$('#ktHelp').hidden) hideHelp(); else showPage('home'); }
 });
 

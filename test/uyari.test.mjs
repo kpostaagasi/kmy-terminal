@@ -1,4 +1,4 @@
-// Yasal uyarılar: metin birebir mi, her ekranda ve içerikten önce mi? Kaynak dosyalar okunur; ağ ve tarayıcı yok.
+// Yasal uyarılar: metin birebir mi, her ekranda var mı, ilk açılışta içerikten önce mi? Kaynak dosyalar okunur; ağ ve tarayıcı yok.
 import fs from 'node:fs';
 import { TAX_RE, findClaims } from '../web/js/uyum.js';
 import { prepareReport } from '../server/rapor-uyum.js';
@@ -15,11 +15,12 @@ assert('İngilizce karşılıkları var', en.includes(`'${EK3}':`) && en.include
 assert('uyarı sayfasında ve rapor şablonunda aynı metin', read('web/yasal/spk-uyari.md').includes(EK3) && read('web/yasal/spk-uyari.md').includes(EK4) && read('workspace/.claude/skills/rapor-html/SKILL.md').includes(EK3));
 
 const before = (f, a, b) => { const s = read(f), i = s.indexOf(a); return i >= 0 && i < s.indexOf(b, i); };
-assert('Portföy: içerikten önce', before('web/js/portfolio-view.js', '${spkTop()}', 'id="pfBody"'));
-assert('Terminal: içerikten önce', before('web/js/market-view.js', '${spkTop()}', 'data-page="home"'));
-assert('Finansal Durum: içerikten önce', read('web/js/finance-view.js').includes('host.innerHTML = `${spkTop()}'));
-assert('Raporlar: içerikten önce', before('web/js/reports-view.js', '${spkTop()}', 'class="report-list"'));
-assert('ilk açılış onayı: onay kutusundan önce', before('web/js/onay.js', '${spkTop()}', 'data-onay'));
+for (const [name, f, body] of [['Portföy', 'portfolio', 'id="pfBody"'], ['Terminal', 'market', 'data-page="home"'], ['Finansal Durum', 'finance', 'data.batches.map(batchCard)'], ['Makro', 'macro', 'id="mkBody"'], ['Raporlar', 'reports', 'class="report-list"']]) {
+  assert(`${name}: okunana dek içerikten önce, sonra en altta`, before(`web/js/${f}-view.js`, '${spkTop()}', body) && before(`web/js/${f}-view.js`, body, '${spkEnd()}'));
+}
+const css = read('web/styles.css');
+assert('okunmadan alta inmez, okununca kaybolmaz', css.includes('html.spk-read .spk-top, html:not(.spk-read) .spk-end { display: none; }') && (notes.match(/classList\.add\('spk-read'\)/g) || []).length === 2 && notes.includes("if (localGet('spkRead', false))") && notes.includes("closest?.('[data-spk-read]')"));
+assert('ilk açılış onayı: onay kutusundan önce', before('web/js/onay.js', '${spkNote()}', 'data-onay'));
 assert('sohbet: mesajlardan önce EK/4', before('web/js/chat.js', '${t(CHAT_NOTE)}', 'id="chatLog"'));
 
 const pv = read('web/js/portfolio-view.js'), arr = (n) => new RegExp(`${n} = \\[([^\\]]*)\\]`).exec(pv)[1];

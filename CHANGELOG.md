@@ -51,6 +51,10 @@
 - Portföy › Yurt dışı vergi: yurt dışı hisse satışlarının vergiye esas kazancı; alış eşleştirmesi, TCMB döviz alış kuru, Yİ-ÜFE maliyet artırımı, yıllık net ve mali müşavir için tablo. Ödenecek vergi hesaplanmaz.
 - Aynı sekmede beyan özeti, yurt dışı temettünün beyan sınırına göre durumu (2025: 18.000 TL, 2026: 22.000 TL) ve yıl sonu görünümü. Kasım–Mart arasında Özet'te hatırlatma.
 
+### Değişen (sekmeler ve uyarı)
+- Makro artık Portföy'ün sağında ayrı sekme (⌘4); Finansal Durum ⌘5 oldu.
+- SPK EK/3 uyarısı sayfanın üstünde "Okudum" düğmesiyle gelir; basınca bütün sayfalarda en alta iner ve hatırlanır.
+
 ### Düzeltilen (sohbet)
 - Yanıt bitince özet satırında süre yerine "NaN sn" yazabiliyordu.
 
