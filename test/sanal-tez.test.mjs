@@ -77,6 +77,19 @@ await tez.markSeen(k1, 11);
 assert('“Gördüm” yalnız gösterilene kadar kapatır', ids((await card1()).news) === '14' && /Geçersiz/.test(await err(() => tez.markSeen(k1, 'x'))));
 await tez.remove(k1); await tez.remove(k2);
 
+// ── Tez Kartı ↔ fon bildirimleri (gerçek KAP konu ve özetleri, 2026) ──
+const { fundMatters } = await import('../server/kap.js');
+const F = (subject, summary = null) => fundMatters({ subject, summary });
+assert('fon: önemli bildirimler', F('Genel Açıklama', 'Karşılaştırma Ölçütü ve Yatırım Stratejisi Değişikliği Duyurusu') && F('İzahname (Değişiklik) ', 'TCD Fon Yönetim Ücreti Değişikliği') && F('Genel Açıklama', 'TASARRUF SAHİPLERİNE DUYURU') && F('Genel Açıklama', 'İÇTÜZÜK DEĞİŞİKLİĞİ DUYURU METNİ'));
+assert('fon: rutin bildirimler uyarmaz', ![['Portföy Dağılım Raporu'], ['Fon Gider Bilgileri'], ['Finansal Rapor'], ['İzahname'], ['Yatırımcı Bilgi Formu'], ['Pay Alım Satım Bildirimi', 'Pay alım satım bildirimi'], ['İzahname (Değişiklik) ', 'Alım satıma aracılık eden kuruluşlar ve alım satım yerlerinde değişiklik yapılması'], ['Genel Açıklama', '2025 YILI BAĞIMSIZ DENETİMİ SORUMLULUK BEYANI']].some((x) => F(...x)));
+const k3 = add('TTE'), k4 = add('THYAO'), fi = (nid, subject, date) => ({ id: nid, signal: 'DIGER', fund: 'TTE', stocks: ['TTE'], date: `${date}T09:00`, subject, summary: null });
+cachePut(`kapf:TTE:${span <= 90 ? 90 : 365}`, [fi(22, 'Portföy Dağılım Raporu', '2026-12-05'), fi(21, 'İzahname (Değişiklik)', '2026-12-04')]);
+const hf = await tez.checkKap(null, true);
+assert('fon kartı kendi bildirimlerinden, bir kez uyarır', hf.ok && hf.hits.length === 1 && hf.hits[0].symbol === 'TTE' && ids([hf.hits[0].latest]) === '21' && (await tez.checkKap(null, true)).hits.length === 0);
+assert('hisse turu fon kartına bakmaz', (await tez.checkKap(K, false)).hits.map((h) => h.symbol).join() === 'THYAO');
+assert('fon kartında haber görünür', ids((await tez.list()).items.find((i) => i.id === k3).news) === '21');
+await tez.remove(k3); await tez.remove(k4);
+
 // ── Yedek ──
 const dump = Object.fromEntries(backupTables().map((t) => [t, db.prepare(`SELECT * FROM ${t}`).all()]));
 const { paper_account: _a, paper_trades: _t, theses: _h, ...old } = dump;

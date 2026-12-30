@@ -193,6 +193,16 @@ async function fundOid(code) {
   cachePut(key, oid);
   return oid;
 }
+/**
+ * Fon bildirimi yatırımcının fikrini etkileyebilir mi? Fonlarda bildirimlerin çoğu rutindir (dağılım, gider, komisyon raporları);
+ * önemli olanlar izahname/içtüzük değişikliği, yatırımcıya duyuru, ücret, strateji, tasfiye, birleşme ve devirdir.
+ */
+export function fundMatters(x) {
+  const subj = String(x.subject || '').toLocaleLowerCase('tr'), sum = String(x.summary || '').toLocaleLowerCase('tr');
+  if (/raporu|gider|komisyon|bilgi formu|bilgilendirme formu|pay alım satım|sorumlu yönetim/.test(subj)) return false;
+  if (/sorumluluk beyanı|aracılık eden kuruluş/.test(sum)) return false;
+  return /izahname.*değişiklik|içtüzük|genel açıklama/.test(subj) || /tasfiye|birleş|devr|temerrüt|strateji|karşılaştırma ölçütü|eşik değer|yönetim ücreti|içtüzük/.test(`${subj} ${sum}`);
+}
 export async function fundDisclosures(code, days = 365) {
   const span = days <= 90 ? 90 : 365, key = `kapf:${code}:${span}`; // KAP en çok 1 yıl verir
   let items = cacheGet(key, fresh(30 * 60_000));

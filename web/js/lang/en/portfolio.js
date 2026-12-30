@@ -989,7 +989,7 @@ export default {
   'Asistana sor: tezimi etkiler mi?': 'Ask the assistant: does this affect my thesis?',
   'KAP haberleri şu an kontrol edilemedi.': 'KAP news could not be checked right now.',
   '{s} tezim: “{i}” Fikrimi değiştirecek şey: “{b}” Şu KAP bildirimleri bu tezi etkiler mi (id: {ids})? İçeriklerini get_kap_detail ile oku; her biri için destekliyor, zayıflatıyor ya da ilgisiz de ve nedenini kısaca yaz. Alım ya da satım önerme.': 'My thesis on {s}: “{i}” What would change my mind: “{b}” Do these KAP disclosures affect it (ids: {ids})? Read them with get_kap_detail; for each, say whether it supports, weakens or is unrelated to the thesis, and briefly why. Do not recommend buying or selling.',
-  'BIST hissesi için yazdığın kart, KAP’ta TEZ işaretli yeni haber çıkınca uyarır. Haberler kelimelere göre ayrılır; önemsizler karışabilir, önemli bir haber de kaçabilir.': 'A card for a BIST stock warns you when new KAP news marked as thesis-relevant appears. News is sorted by keywords, so minor items can slip in and an important one can be missed.',
+  'BIST hissesi kartı, KAP’ta TEZ işaretli yeni haber çıkınca; fon kartı ise izahname, strateji ya da ücret değişikliği ve yatırımcı duyurusu gibi bildirimlerde uyarır. Haberler kelimelere göre ayrılır; önemsizler karışabilir, önemli bir haber de kaçabilir.': 'A card for a BIST stock alerts you to new KAP news marked THESIS; a fund card alerts you to filings such as prospectus, strategy or fee changes and investor announcements. News is sorted by keywords: unimportant items may slip in and an important one may be missed.',
   'Geçersiz bildirim': 'Invalid disclosure',
   // ── Yasal uyarılar ──
   'Yasal Uyarı': 'Legal notice',

@@ -693,8 +693,14 @@ async function pushQuotes() {
 }
 
 let lastKapTop = null, thesisCheckedAt = 0;
+let fundThesisAt = 0;
 async function pushKap() {
   if (!wss.clients.size) return;
+  // Fon bildirimleri son günler listesinde yok: fonlu kartlar yarım saatte bir kendi geçmişinden kontrol edilir
+  if (Date.now() - fundThesisAt > 31 * 60_000) {
+    fundThesisAt = Date.now();
+    thesis.checkKap(null, true).then((f) => { if (f.hits.length) broadcast({ t: 'thesis.kap', hits: f.hits }); }).catch((e) => console.error('[tez]', e.message));
+  }
   const r = await kap.recent(3).catch(() => null);
   const top = r?.items?.[0]?.id;
   if (top && top !== lastKapTop) {
@@ -703,7 +709,7 @@ async function pushKap() {
     lastKapTop = top;
     // Tez Kartı: açılışta ya da uzun aradan sonra kartların kendi geçmişine, diğer turlarda yalnız son bildirimlere bakılır
     const full = Date.now() - thesisCheckedAt > 2 * 86400_000;
-    const th = await thesis.checkKap(full ? null : r.items).catch((e) => { console.error('[tez]', e.message); return { ok: false, hits: [] }; });
+    const th = await thesis.checkKap(full ? null : r.items, false).catch((e) => { console.error('[tez]', e.message); return { ok: false, hits: [] }; });
     if (th.ok) thesisCheckedAt = Date.now();
     broadcast({ t: 'kap.updated', fresh, thesisIds: th.hits.flatMap((h) => h.ids) });
     if (th.hits.length) broadcast({ t: 'thesis.kap', hits: th.hits });
