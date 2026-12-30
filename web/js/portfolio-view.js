@@ -108,7 +108,7 @@ function warningsHtml() {
 const SEV_ICON = { kritik: '🔴', uyari: '⚠️', bilgi: 'ℹ️' };
 const SEV_CLS = { kritik: 'down', uyari: '', bilgi: 'dim' };
 // Vergi denetim maddelerinin düğmeleri: ilgili sekmeyi açar; 'ack' bildirimi kalıcı olarak kapatır
-const AUDIT_GO = { tax_class_unknown: 'varliklar', tax_assumed_date: 'islemler', pending_settlement: 'islemler', tax_legacy_setting: 'ack' };
+const AUDIT_GO = { tax_class_unknown: 'varliklar', tax_assumed_date: 'islemler', pending_settlement: 'islemler', foreign_tax: 'ydvergi', tax_legacy_setting: 'ack' };
 async function onAuditClick(code) {
   const go = AUDIT_GO[code];
   if (go === 'ack') { try { await api('/settings/legacy-sell-tax', { method: 'DELETE' }); } catch (e) { toast(tx(e.message), 'err'); } return; }

@@ -1,6 +1,6 @@
 // Yurt dışı hisse satışında vergiye esas kazanç (server/tax/yurtdisi.js, yufe.js). Saf; ağ yok. Değerler GİB örneği ve elle hesap.
 import { parseYufe, yufeIndex, prevMonth } from '../server/tax/yufe.js';
-import { indexation, foreignTxs, matchSales, foreignGains, foreignCsv } from '../server/tax/yurtdisi.js';
+import { indexation, foreignTxs, matchSales, foreignGains, foreignDividends, openGains, foreignCsv, DIVIDEND_LIMIT } from '../server/tax/yurtdisi.js';
 import { buildLots } from '../server/tax/fifo.js';
 
 let pass = 0, fail = 0;
@@ -45,6 +45,22 @@ const lots = buildLots([tx('2025-08-11', 'BUY', 3, 10, { fx_rate: 2 }), tx('2025
 assert('yurt içi FIFO davranışı değişmedi', lots.lots.get('AAPL.US|X')[0].qty === 2 && lots.lots.get('AAPL.US|X')[0].unitCost === 20);
 const csv = foreignCsv(A, 'not; uyarı').split('\r\n');
 assert('Excel tablosu: ; ayraç, virgüllü ondalık, uyarı', csv[0].split(';').length === 16 && csv[1].startsWith('AAPL.US;USD;10,0000;19.12.2023;1001,00;29,0000;29029,00;53,01;evet;') && csv.at(-1) === '"not; uyarı"');
+
+// ── Temettü ve beyan sınırı ──
+const div = (date, price, tax, o = {}) => tx(date, 'DIVIDEND', null, price, { tax, ...o });
+const rateOf = (c, d) => (RATE[d] ? { rate: RATE[d], date: d } : null), dv = (t) => foreignDividends(t, (s) => s.endsWith('.US'), rateOf);
+const V = dv([div('2025-08-11', 100, 20), div('2025-09-10', 50, 15), div('2025-08-12', 10, 2), div('2025-09-10', 400, 0, { currency: 'TRY' }), div('2025-09-10', 999, 0, { symbol: 'THYAO', currency: 'TRY' }), tx('2025-09-10', 'DRIP', 0.5, 100)])[2025];
+// 100 × 40 + 50 × 41 + 400 TL + 0,5 × 100 × 41 = 8.500; kesinti 20 × 40 + 15 × 41 = 1.415
+assert('brüt TL toplam ve kesilen vergi; kuru olmayan sayılır, BIST girmez', near(V.gross, 8500) && near(V.withheld, 1415) && V.open === 1 && V.rows.length === 5);
+assert('%30 kesinti ve yazılmamış kesinti işaretlenir', !V.rows[0].overTreaty && V.rows[1].overTreaty && V.rows[3].noTax);
+assert('sınır: resmî rakamlar; bilinmeyen yıl uydurulmaz', DIVIDEND_LIMIT[2025] === 18000 && DIVIDEND_LIMIT[2026] === 22000 && DIVIDEND_LIMIT[2027] === undefined);
+
+// ── Yıl sonu: elde kalan 1 adet (120 $, 10.02.2025) bugün 150 $'dan satılsaydı ──
+const O = foreignTxs([tx('2023-12-19', 'BUY', 10, 100), tx('2025-02-10', 'BUY', 1, 120), tx('2025-08-11', 'SELL', 10, 150), tx('2025-02-10', 'BUY', 1, 1, { symbol: 'YOK.US' })]);
+const G = openGains(O.txs, O.symbols, { 'AAPL.US': { price: 150, currency: 'USD' } }, '2025-08-11', rateOf, index);
+assert('yalnız elde kalan lot, bugünkü fiyatla; fiyatsız listelenir', G.rows.length === 1 && near(G.rows[0].gain, 150 * 40 - 120 * 36 * (4409.73 / 3861.33), 1e-6) && G.unpriced.join() === 'YOK.US');
+const csv2 = foreignCsv({ ...B, dividends: V, limit: 18000 }, 'not').split('\r\n');
+assert('Excel tablosunda temettü bölümü', csv2.includes('Brüt temettü toplamı (TL);8500,00') && csv2.includes('Beyan sınırı (TL);18000,00') && csv2.at(-1) === 'not');
 
 console.log(`\n${pass} geçti, ${fail} başarısız`);
 if (fail) process.exit(1);

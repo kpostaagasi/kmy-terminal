@@ -16,7 +16,7 @@ import * as universe from './universe.js';
 import { pickTarget, targetTotals } from './hedef.js';
 import { tcmbRates, tlrefStats, tlrefIndex, tufeHistory, yufeRows } from './feeds.js';
 import { yufeIndex } from './tax/yufe.js';
-import { foreignTxs, matchSales, foreignGains, foreignCsv, FOREIGN_RULES } from './tax/yurtdisi.js';
+import { foreignTxs, matchSales, foreignGains, foreignDividends, openGains, foreignCsv, DIVIDEND_LIMIT, FOREIGN_RULES } from './tax/yurtdisi.js';
 import { realReturn, usdReturn } from './enflasyon.js';
 import { weeklyGrid, sampleAt, riskContribution, jensenAlpha, inflationSharpe } from './risk-katki.js';
 import { lookThrough } from './fon-icerik.js';
@@ -650,6 +650,10 @@ export async function summary() {
   // TEFAS fonu / mevduat: aylardır değişmeyen fiyat portföyü şişirir ya da şişirmez
   const stale = holdings.filter((h) => ['fund', 'bond'].includes(h.asset_type) && daysSince(h.priceTime || h.firstDate) > 45);
   if (stale.length) addAudit({ code: 'stale_price', severity: 'bilgi', title: 'Fon fiyatı aylardır güncellenmiyor', detail: `${stale.map((h) => `${h.symbol} (${daysSince(h.priceTime || h.firstDate)} gündür)`).join(', ')} — değerleme eski fiyattan yapılıyor`, action: 'Fiyat güncelle' });
+  // Kasım–Aralık bu yılı, Ocak–Mart geçen yılı hatırlatır (beyan ayı Mart)
+  const [ty, tm] = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Istanbul' }).split('-').map(Number), taxYear = tm >= 11 ? ty : tm <= 3 ? ty - 1 : null;
+  if (taxYear && txs.some((t) => t.date.startsWith(`${taxYear}-`) && ['SELL', 'DIVIDEND', 'DRIP'].includes(t.type) && ['stock', 'etf'].includes(t.asset_type) && ((t.currency || 'TRY') !== 'TRY' || isUS(t.symbol))))
+    addAudit({ code: 'foreign_tax', severity: 'bilgi', title: 'Yurt dışı kazanç beyanı', detail: `${taxYear} yılında yurt dışı hisse satışın ya da temettün var — beyan gerekebilir; beyanname ${taxYear + 1} Mart ayında verilir`, action: 'Özeti aç' });
   const mism = holdings.filter((h) => h.currencyMismatch);
   if (mism.length) addAudit({ code: 'currency_mismatch', severity: 'kritik', title: 'İşlem para birimi yanlış olabilir', detail: `${mism.map((h) => h.symbol).join(', ')} — alış TL olarak kayıtlı ama fiyatı döviz; kâr/zarar yanlış görünür`, action: 'İşlemin para birimini düzelt' });
   // Kur boşluğu: canlı kuru olmayan ya da işlem günü kuru 1 olarak kaydedilmiş yabancı para
@@ -1445,16 +1449,23 @@ export function importSnapshots(text) {
 
 /** Yurt dışı hisse satışlarının vergiye esas kazancı, yıllara göre. Kuru ya da endeksi alınamayan satır hesaplanmaz, sayısı yazılır. */
 export async function foreignTax() {
-  const f = foreignTxs(allTx()), sales = matchSales(f.txs);
-  const days = [...new Set(sales.flatMap((s) => [s.tx.date, ...s.parts.map((p) => p.acquired)]))], rates = {};
+  const txs = allTx(), f = foreignTxs(txs), sales = matchSales(f.txs), today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Istanbul' });
+  const isForeign = (s) => isUS(s) || !!f.symbols[s] || f.mixed.includes(s), held = Object.keys(f.symbols);
+  const divDays = txs.filter((t) => ['DIVIDEND', 'DRIP'].includes(t.type) && t.currency && t.currency !== 'TRY').map((t) => t.date);
+  const buyDays = f.txs.filter((t) => ['BUY', 'DRIP', 'FREE'].includes(t.type)).map((t) => t.date);
+  const days = [...new Set([...sales.map((s) => s.tx.date), ...buyDays, ...divDays, ...(held.length ? [today] : [])])], rates = {};
   for (let i = 0; i < days.length; i += 4) await Promise.all(days.slice(i, i + 4).map(async (d) => { rates[d] = await tcmbRates(d).catch(() => null); }));
-  const rows = sales.length ? await yufeRows().catch(() => []) : [];
+  const index = yufeIndex(held.length ? await yufeRows().catch(() => []) : []);
   const rateOf = (c, d) => (rates[d]?.rates?.[c]?.forexBuying > 0 ? { rate: rates[d].rates[c].forexBuying, date: rates[d].date } : null);
-  return { years: foreignGains(sales, f.symbols, rateOf, yufeIndex(rows)), mixed: f.mixed, held: Object.keys(f.symbols).length, rules: FOREIGN_RULES };
+  const gains = foreignGains(sales, f.symbols, rateOf, index), divs = foreignDividends(txs, isForeign, rateOf), empty = { sales: [], profit: 0, loss: 0, net: 0, open: 0 };
+  const names = [...new Set([...gains.map((y) => y.year), ...Object.keys(divs), ...(held.length ? [today.slice(0, 4)] : [])])].sort().reverse();
+  const years = names.map((year) => ({ ...empty, year, ...gains.find((y) => y.year === year), dividends: divs[year] || { gross: 0, withheld: 0, open: 0, rows: [] }, limit: DIVIDEND_LIMIT[year] ?? null }));
+  const quotes = held.length ? await getQuotes(held).catch(() => ({})) : {};
+  return { years, today, open: openGains(f.txs, f.symbols, quotes, today, rateOf, index), mixed: f.mixed, held: held.length, rules: FOREIGN_RULES };
 }
 export async function foreignTaxCsv(year) {
   const y = (await foreignTax()).years.find((x) => x.year === year);
-  if (!y) throw new Error('Bu yıl için satış yok');
+  if (!y || !(y.sales.length || y.dividends.rows.length)) throw new Error('Bu yıl için satış ya da temettü yok');
   return `\uFEFF${foreignCsv(y, 'Tahmindir, hata içerebilir; vergi danışmanlığı değildir. Yöntem: ilk giren ilk çıkar, işlem günlerinin TCMB döviz alış kuru, Yİ-ÜFE artışı %10 ve üzeriyse maliyet artırımı. Beyandan önce mali müşavirle teyit edin.')}`;
 }
 

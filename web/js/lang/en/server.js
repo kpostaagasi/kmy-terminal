@@ -437,6 +437,7 @@ export const patterns = [
   [/^(\S+) BIST ya da TEFAS listesinde yok\. ABD'deki (.+) için (\S+) yaz\.$/, '$1 is not on BIST or TEFAS. For $2 in the US, enter $3.'],
   [/^(\S+) için para birimi belirlenemedi; para birimini seç$/, 'Could not determine the currency of $1; choose the currency'],
   [/^(.+) — alış TL olarak kayıtlı ama fiyatı döviz; kâr\/zarar yanlış görünür$/, '$1: the purchase is recorded in TRY but the price is in foreign currency; P/L will look wrong'],
+  [/^(\d{4}) yılında yurt dışı hisse satışın ya da temettün var — beyan gerekebilir; beyanname (\d{4}) Mart ayında verilir$/, 'You had foreign stock sales or dividends in $1: a tax return may be required, filed in March $2'],
   [/^Hisse verisi yetersiz \((\d+)\/(\d+)\)$/, 'Not enough stock data ($1/$2)'],
 
   // ── Dengeleme (server/dengeleme.js) ──
