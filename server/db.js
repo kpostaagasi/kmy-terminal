@@ -145,6 +145,10 @@ for (const sql of [
   // Tez Kartı ↔ KAP: kullanıcının gördüğü ve bildirimi gönderilen son KAP bildirimi
   'ALTER TABLE theses ADD COLUMN kap_seen INTEGER',
   'ALTER TABLE theses ADD COLUMN kap_notified INTEGER',
+  // Tez otopsisi: neden yanıldım, aynı sürede BIST 100; ve fiyatların uyarlandığı son bölünmenin tarihi
+  'ALTER TABLE theses ADD COLUMN cause TEXT',
+  'ALTER TABLE theses ADD COLUMN bench_pct REAL',
+  'ALTER TABLE theses ADD COLUMN split_at TEXT',
 ]) {
   try { db.exec(sql); } catch { /* sütun zaten var */ }
 }

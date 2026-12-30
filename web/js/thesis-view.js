@@ -5,6 +5,8 @@ import { parseTr } from './trnum.js';
 import { notify } from './chat.js';
 
 const RESULT = { dogru: t('Doğru çıktı'), kismen: t('Kısmen doğru'), yanlis: t('Yanlış çıktı') };
+const CAUSE = { bilgi: t('Dayandığım bilgi eksik ya da yanlıştı'), olmadi: t('Bilgim doğruydu ama beklediğim olmadı'), zaman: t('Yön doğruydu, zamanı yanlış hesapladım'), uyari: t('Uyarı işaretini gördüm ama beklemeyi seçtim'), surpriz: t('Öngöremeyeceğim bir şey oldu') };
+const KIND = { bist: t('BIST hissesi'), abd: t('Yurt dışı'), fon: t('Fon'), altin: t('Altın'), diger: t('Diğer') };
 const IND = { us_rate: t('Fed politika faizi'), us_cpi: t('ABD enflasyonu (CPI, yıllık)') };
 const rateOf = (v) => (Array.isArray(v) ? `%${num(v[0], 2)}–${num(v[1], 2)}` : pct(v, Math.abs(v * 10 - Math.round(v * 10)) < 1e-9 ? 1 : 2, false));
 /** Haber satırı: KAP bildirimi ya da altın kartındaki fiyat hareketi / beklentiden sapma. */
@@ -39,9 +41,33 @@ function card(x) {
   const warn = [x.flags.includes('seviye') && t('Fiyat, belirlediğin seviyenin altında ({v}). Fikrin hâlâ geçerli mi?', { v: price(x.break_price) }), x.flags.includes('tarih') && t('Gözden geçirme günü geldi ({d}).', { d: dateTR(x.review_date) })].filter(Boolean);
   return `<div class="card ${warn.length || x.news?.length ? 'warn' : ''}"><div class="row"><button class="ghost mono" data-sym="${esc(x.symbol)}"><b>${esc(x.symbol)}</b></button><span class="dim" style="font-size:11px">${esc(x.name || '')}</span><span class="spacer"></span>${open ? '' : `<span class="pill">${RESULT[x.result]}</span>`}</div>
     ${warn.map((w) => `<div>⚠ ${esc(w)}</div>`).join('')}${newsBlock(x)}
-    ${part(t('Fikrim'), x.idea)}${part(t('Neye dayanıyor?'), x.evidence)}${part(t('Ne olursa fikrim değişir?'), x.breaks)}${part(t('Ne öğrendim?'), x.lesson)}
-    <div class="dim num" style="font-size:11px;margin-top:8px">${dateTR(x.created)}: ${price(x.entry_price)}${cur} → ${open ? (x.priceTime ? dateTR(x.priceTime) : t('şimdi')) : dateTR(x.closed)}: ${price(x.price)}${cur} <span class="${cls(x.changePct)}">${pct(x.changePct, 1)}</span>${open && x.break_price ? ` · ${t('alarm: {v} altı', { v: price(x.break_price) })}` : ''}${open && x.review_date ? ` · ${t('gözden geçir: {d}', { d: dateTR(x.review_date) })}` : ''}</div>
-    <div class="row" style="margin-top:8px;flex-wrap:wrap">${open ? `<button class="btn sec" data-ask="${x.id}">${t('Asistana sor: bu fikir nasıl çöker?')}</button><button class="btn sec" data-ed="${x.id}">${t('Düzenle')}</button><button class="btn sec" data-end="${x.id}">${t('Sonuçlandır')}</button>` : ''}<button class="ghost" data-del="${x.id}">${t('Sil')}</button></div></div>`;
+    ${part(t('Fikrim'), x.idea)}${part(t('Neye dayanıyor?'), x.evidence)}${part(t('Ne olursa fikrim değişir?'), x.breaks)}${part(t('Neden yanıldım?'), CAUSE[x.cause])}${part(t('Ne öğrendim?'), x.lesson)}
+    <div class="dim num" style="font-size:11px;margin-top:8px">${dateTR(x.created)}: ${price(x.entry_price)}${cur} → ${open ? (x.priceTime ? dateTR(x.priceTime) : t('şimdi')) : dateTR(x.closed)}: ${price(x.price)}${cur} <span class="${cls(x.changePct)}">${pct(x.changePct, 1)}</span>${!open && x.bench_pct != null ? ` · ${t('aynı sürede BIST 100: {v}', { v: pct(x.bench_pct, 1) })}` : ''}${x.split_at ? ` · ${t('bölünmeye göre uyarlandı')}` : ''}${open && x.break_price ? ` · ${t('alarm: {v} altı', { v: price(x.break_price) })}` : ''}${open && x.review_date ? ` · ${t('gözden geçir: {d}', { d: dateTR(x.review_date) })}` : ''}</div>
+    <div class="row" style="margin-top:8px;flex-wrap:wrap">${open ? `<button class="btn sec" data-ask="${x.id}">${t('Asistana sor: bu fikir nasıl çöker?')}</button><button class="btn sec" data-ed="${x.id}">${t('Düzenle')}</button><button class="btn sec" data-end="${x.id}">${t('Sonuçlandır')}</button>` : `<button class="btn sec" data-end="${x.id}">${t('Otopsiyi düzenle')}</button>`}<button class="ghost" data-del="${x.id}">${t('Sil')}</button></div></div>`;
+}
+
+/** "Nerede yanılıyorum?": yalnız sayım. Üç sonuçtan önce gösterilmez, ondan az örnekte uyarır. */
+function autopsyHtml(a) {
+  if (!a?.n) return '';
+  const head = `<h3 style="margin-top:0">${t('Nerede yanılıyorum?')}</h3>`;
+  if (!a.enough) return `<div class="card" style="margin-top:16px">${head}<div class="dim">${t('En az 3 sonuçlanan tez gerekiyor; şu an {n} var.', { n: a.n })}</div></div>`;
+  const L = a.luck, max = Math.max(1, ...a.causes.map((c) => c.n)), li = [];
+  if (L.wrongUp) li.push(t('{n} kez fikrin yanlıştı ama fiyat yükseldi: bu şans, yöntemin doğru olduğunu göstermez.', { n: L.wrongUp }));
+  if (L.rightDown) li.push(t('{n} kez fikrin doğruydu ama fiyat düştü: fikir ile fiyat aynı şey değil.', { n: L.rightDown }));
+  if (a.days.dogru != null && a.days.yanlis != null) li.push(t('Doğru çıkan tezler ortanca {a} gün, yanlış çıkanlar {b} gün sürdü.', { a: num(a.days.dogru, 0), b: num(a.days.yanlis, 0) }));
+  if (a.bench) li.push(t('BIST 100 ile kıyaslanabilen {n} hissenin {k} tanesi endeksten iyi gitti.', { n: a.bench.n, k: a.bench.beat }));
+  if (a.kinds.length > 1) li.push(a.kinds.map((k) => t('{k}: {n} tezin {d} tanesi doğru', { k: KIND[k.kind], n: k.n, d: k.dogru })).join(' · '));
+  return `<div class="card" style="margin-top:16px">${head}
+    ${a.causes.length ? `${a.top ? `<p style="margin:0 0 8px">${t('En sık neden: {c}', { c: `<b>${CAUSE[a.top]}</b>` })}</p>` : ''}${a.causes.map((c) => `<div style="margin-top:6px"><div class="row"><span>${CAUSE[c.cause]}</span><span class="spacer"></span><b class="num">${c.n}</b></div><div style="height:6px;border-radius:2px;background:var(--line)"><div style="height:6px;border-radius:2px;width:${(c.n / max) * 100}%;background:var(--accent)"></div></div></div>`).join('')}` : ''}
+    ${a.noCause ? `<div class="dim" style="font-size:12px;margin-top:6px">${t('{n} tezde neden yazılmamış; karttaki “Otopsiyi düzenle” ile ekleyebilirsin.', { n: a.noCause })}</div>` : ''}
+    ${li.length ? `<ul style="margin:10px 0 0;padding-left:18px;line-height:1.6">${li.map((x) => `<li>${x}</li>`).join('')}</ul>` : ''}
+    ${a.few ? `<div class="dim" style="font-size:12px;margin-top:8px">⚠ ${t('Yalnız {n} sonuç var: bunlar henüz kalıp sayılmaz, tesadüf olabilir.', { n: a.n })}</div>` : ''}
+    <div class="row" style="margin-top:10px"><button class="btn sec" id="tzAutopsy">${t('Asistana sor: ortak hatam ne?')}</button></div></div>`;
+}
+function autopsyPrompt() {
+  const cut = (v, n) => { const c = String(v || '—').replace(/\s+/g, ' '); return c.length > n ? `${c.slice(0, n)}…` : c; };
+  const l = d.items.filter((x) => x.status !== 'open').slice(0, 12).map((x, i) => `${i + 1}) ${x.symbol}, ${dateTR(x.created)}–${dateTR(x.closed)}, ${RESULT[x.result]}, ${t('fiyat')} ${pct(x.changePct, 1)}${x.bench_pct != null ? ` (BIST 100 ${pct(x.bench_pct, 1)})` : ''}. ${t('Fikrim')}: ${cut(x.idea, 200)} ${t('Neye dayanıyor?')} ${cut(x.evidence, 150)} ${t('Ne olursa fikrim değişir?')} ${cut(x.breaks, 150)}${x.cause ? ` ${t('Neden yanıldım?')} ${CAUSE[x.cause]}.` : ''} ${t('Ne öğrendim?')} ${cut(x.lesson, 150)}`);
+  return `${t('Sonuçlanan tezlerimin otopsisini yap. Bir denetçi gibi davran: düşünme biçimimdeki ortak hataları bul, her birini hangi numaralı tezlere dayandırdığını yaz. Tek örneğe kalıp deme; örnek azsa açıkça söyle. Sonunda bir sonraki kartımda kendime soracağım 3 soru öner. Yalnız aşağıdaki kayıtları kullan, araştırma yapma; alım ya da satım önerme.')}\n\n${l.join('\n')}`;
 }
 
 function paint() {
@@ -50,9 +76,12 @@ function paint() {
   host.innerHTML = `<div class="row" style="margin-bottom:12px;flex-wrap:wrap"><button class="btn" id="tzAdd">${t('＋ Yeni tez')}</button>${s.closed ? `<span class="dim">${t('{n} sonuçlanan tez: {a} doğru, {b} kısmen, {c} yanlış', { n: s.closed, a: s.dogru, b: s.kismen, c: s.yanlis })}</span>` : ''}</div>
     ${open.length ? `<div class="grid g2">${open.map(card).join('')}</div>` : `<div class="card empty">${t('Bir varlığı neden aldığını ya da almayı düşündüğünü yaz; sonra dönüp haklı çıkıp çıkmadığına bak. kmy kural koymaz, yalnız not tutar ve istersen hatırlatır.')}</div>`}
     ${done.length ? `<h3 style="margin:16px 0 8px">${t('Sonuçlananlar')}</h3><div class="grid g2">${done.map(card).join('')}</div>` : ''}
+    ${autopsyHtml(d.autopsy)}
     <p class="muted" style="margin-top:12px">${t('BIST hissesi kartı, KAP’ta TEZ işaretli yeni haber çıkınca; fon kartı ise izahname, strateji ya da ücret değişikliği ve yatırımcı duyurusu gibi bildirimlerde uyarır. Haberler kelimelere göre ayrılır; önemsizler karışabilir, önemli bir haber de kaçabilir.')} ${t('Altın kartı, fiyat bir haftada %5 ya da daha çok oynarsa ve Fed faizi ya da ABD enflasyonu beklentiden en az 0,1 puan farklı çıkarsa uyarır; fiyat hareketi gün bitince hesaplanır.')}</p>`;
   const get = (id) => d.items.find((x) => x.id === Number(id));
   $('#tzAdd').onclick = () => edit();
+  const au = $('#tzAutopsy', host);
+  if (au) au.onclick = () => emit('chat:prefill', autopsyPrompt());
   for (const b of $$('[data-sym]', host)) b.onclick = () => selectSymbol(b.dataset.sym);
   for (const b of $$('[data-ed]', host)) b.onclick = () => edit(get(b.dataset.ed));
   for (const b of $$('[data-end]', host)) b.onclick = () => finish(get(b.dataset.end));
@@ -89,13 +118,16 @@ function edit(x = null) {
 }
 
 function finish(x) {
+  const done = x.status !== 'open', opt = (list, v, none) => `<option value="">${none}</option>${Object.entries(list).map(([k, l]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${l}</option>`).join('')}`;
   const m = modal({
-    title: t('{x}: sonuçlandır', { x: x.symbol }),
-    body: `<p>${esc(x.idea)}</p><form id="tzEnd"><div class="field"><label>${t('Fikrin doğru çıktı mı?')}</label><select name="result"><option value="">${t('Seçin…')}</option>${Object.entries(RESULT).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></div>
-      <div class="field" style="margin-top:8px"><label>${t('Ne öğrendim? (isteğe bağlı)')}</label><textarea name="lesson" rows="3" maxlength="2000"></textarea></div></form><p class="muted">${t('Fiyatın yükselmesi tek başına fikrin doğru olduğunu göstermez: yazdığın neden gerçekleşti mi, ona bak.')}</p>`,
+    title: done ? t('{x}: otopsi', { x: x.symbol }) : t('{x}: sonuçlandır', { x: x.symbol }),
+    body: `<p>${esc(x.idea)}</p>${part(t('Ne olursa fikrim değişir?'), x.breaks)}<form id="tzEnd"><div class="field" style="margin-top:8px"><label>${t('Fikrin doğru çıktı mı?')}</label><select name="result">${opt(RESULT, x.result, t('Seçin…'))}</select></div>
+      <div class="field" style="margin-top:8px" data-cause hidden><label>${t('Neden yanıldın? (isteğe bağlı)')}</label><select name="cause">${opt(CAUSE, x.cause, t('Emin değilim'))}</select></div>
+      <div class="field" style="margin-top:8px"><label>${t('Ne öğrendim? (isteğe bağlı)')}</label><textarea name="lesson" rows="3" maxlength="2000">${esc(x.lesson || '')}</textarea></div></form><p class="muted">${t('Fiyatın yükselmesi tek başına fikrin doğru olduğunu göstermez: yazdığın neden gerçekleşti mi, ona bak.')}</p>`,
     footer: `<button class="btn sec" data-no>${t('Vazgeç')}</button><button class="btn" data-ok>${t('Kaydet')}</button>`,
   });
-  const f = $('#tzEnd', m.el);
+  const f = $('#tzEnd', m.el), sync = () => { $('[data-cause]', f).hidden = !['kismen', 'yanlis'].includes(f.result.value); };
+  f.result.onchange = sync; sync();
   $('[data-no]', m.el).onclick = () => m.close();
-  $('[data-ok]', m.el).onclick = () => send(`/theses/${x.id}/close`, { method: 'POST', body: { result: f.result.value, lesson: f.lesson.value } }, m);
+  $('[data-ok]', m.el).onclick = () => send(`/theses/${x.id}/${done ? 'review' : 'close'}`, { method: done ? 'PUT' : 'POST', body: { result: f.result.value, cause: f.cause.value || null, lesson: f.lesson.value } }, m);
 }

@@ -112,6 +112,23 @@ await tez.markSeen(k5, gc.news[0].id);
 assert('altın kartı: “Gördüm” kapatır', (await gold()).news.length === 0);
 await tez.remove(k5);
 
+// ── Otopsi ──
+const { autopsy } = await import('../server/tez-otopsi.js');
+const C = (result, changePct, cause = null, o = {}) => ({ result, changePct, cause, bench_pct: null, days: 10, kind: 'bist', ...o });
+const A = autopsy([C('dogru', 20, null, { bench_pct: 5, days: 30 }), C('dogru', -3, null, { days: 50 }), C('yanlis', 8, 'bilgi', { bench_pct: 12 }), C('yanlis', -10, 'bilgi'), C('kismen', 0, 'zaman', { kind: 'fon' }), C('kismen', 1)]);
+assert('otopsi: şans payı, neden sırası, süre, endeks', A.luck.wrongUp === 1 && A.luck.rightDown === 1 && A.causes.map((x) => `${x.cause}${x.n}`).join() === 'bilgi2,zaman1' && A.top === 'bilgi' && A.noCause === 1 && A.days.dogru === 40 && A.bench.n === 2 && A.bench.beat === 1 && A.kinds[0].n === 5);
+assert('otopsi: az örnekte sonuç yok, eşitlikte "en sık" denmez', !autopsy([C('yanlis', 1, 'bilgi')]).enough && autopsy([C('yanlis', 1, 'bilgi'), C('yanlis', 1, 'zaman'), C('dogru', 1)]).top === null && A.few);
+const k6 = add('THYAO'); db.prepare("UPDATE theses SET entry_price = 300, break_price = 200 WHERE id = ?").run(k6);
+cachePut('divs:THYAO:5y', { dividends: [], splits: [{ date: '2026-11-30', ratio: 5 }, { date: '2026-12-10', ratio: 2 }] });
+const sp = async () => { await tez.list(); return db.prepare('SELECT * FROM theses WHERE id = ?').get(k6); };
+await Promise.all([sp(), sp()]); const s1 = await sp();
+assert('bölünme bir kez uygulanır: fiyat, seviye ve alarm', s1.entry_price === 150 && s1.break_price === 100 && s1.split_at === '2026-12-10' && alerts().length === 1 && alerts()[0].value === 100, JSON.stringify(s1));
+assert('neden geçerli olmalı; açık kartın otopsisi olmaz', /Geçersiz neden/.test(await err(() => tez.close(k6, { result: 'yanlis', cause: 'x' }))) && /Önce tezi/.test(await err(() => tez.review(k6, { result: 'yanlis' }))));
+await tez.close(k6, { result: 'yanlis', cause: 'uyari', lesson: 'ders' });
+const r1 = (await tez.review(k6, { result: 'dogru', cause: 'uyari' })).items.find((i) => i.id === k6);
+assert('otopsi düzeltilir; doğru çıkan tezde neden tutulmaz', r1.result === 'dogru' && r1.cause === null && r1.lesson === null && r1.entry_price === 150);
+await tez.remove(k6);
+
 // ── Yedek ──
 const dump = Object.fromEntries(backupTables().map((t) => [t, db.prepare(`SELECT * FROM ${t}`).all()]));
 const { paper_account: _a, paper_trades: _t, theses: _h, ...old } = dump;

@@ -357,6 +357,7 @@ route('GET', '/api/theses', async () => thesis.list());
 route('POST', '/api/theses', async ({ body }) => thesis.save(body));
 route('PUT', '/api/theses/:id', async ({ p, body }) => thesis.save(body, Number(p.id)));
 route('POST', '/api/theses/:id/close', async ({ p, body }) => thesis.close(Number(p.id), body));
+route('PUT', '/api/theses/:id/review', async ({ p, body }) => thesis.review(Number(p.id), body));
 route('POST', '/api/theses/:id/seen', async ({ p, body }) => thesis.markSeen(Number(p.id), body.upTo));
 route('DELETE', '/api/theses/:id', async ({ p }) => thesis.remove(Number(p.id)));
 

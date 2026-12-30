@@ -3,7 +3,8 @@ import { db } from './db.js';
 import * as market from './market.js';
 import * as scheduler from './scheduler.js';
 import * as kap from './kap.js';
-import { canonicalUS, usMessage } from './abd.js';
+import { canonicalUS, usMessage, isUS } from './abd.js';
+import { autopsy, CAUSES } from './tez-otopsi.js';
 import { isGold, goldNews, refreshMacro } from './tez-altin.js';
 
 const RESULTS = ['dogru', 'kismen', 'yanlis'];
@@ -77,7 +78,28 @@ export function markSeen(id, upTo) {
   return list();
 }
 
+/** Açık kartlarda hisse bölündüyse yazıldığı günkü fiyat ve alarm seviyesi yeni paya göre uyarlanır; yoksa sahte zarar görünür. */
+async function applySplits() {
+  for (const r of db.prepare("SELECT * FROM theses WHERE status = 'open'").all()) {
+    if (!(market.isBist(r.symbol) || isUS(r.symbol))) continue;
+    const from = r.split_at || r.created, sp = ((await market.getDividends(r.symbol).catch(() => null))?.splits || []).filter((x) => x.date > from && x.date <= today() && x.ratio > 0);
+    if (!sp.length) continue;
+    const k = sp.reduce((a, x) => a * x.ratio, 1), last = sp.map((x) => x.date).sort().at(-1);
+    // İki istek aynı anda gelirse ikinci kez uygulanmasın
+    const done = db.prepare('UPDATE theses SET entry_price = entry_price / ?, break_price = break_price / ?, split_at = ? WHERE id = ? AND split_at IS ?').run(k, k, last, r.id, r.split_at).changes;
+    if (done && r.break_price != null) await setAlert(r.id).catch((e) => console.error('[tez]', e.message));
+  }
+}
+const kindOf = (s) => (isGold(s) ? 'altin' : market.isFund(s) ? 'fon' : isUS(s) ? 'abd' : market.isBist(s) ? 'bist' : 'diger');
+/** BIST hissesinde aynı sürede BIST 100'ün değişimi (%); hesaplanamazsa null. */
+async function benchPct(r) {
+  if (!market.isBist(r.symbol)) return null;
+  const [a, b] = await Promise.all([market.priceOnDate('XU100', r.created).catch(() => null), market.getQuote('XU100').catch(() => null)]);
+  return a > 0 && b?.price > 0 ? (b.price / a - 1) * 100 : null;
+}
+
 export async function list() {
+  await applySplits();
   const rows = db.prepare("SELECT * FROM theses ORDER BY status = 'closed', id DESC").all();
   const q = await market.getQuotes(rows.filter((r) => r.status === 'open').map((r) => r.symbol)).catch(() => ({}));
   const news = new Map();
@@ -88,7 +110,8 @@ export async function list() {
     return { ...r, currency: market.currencyOf(r.symbol), price, priceTime: r.status === 'open' ? q[r.symbol]?.time ?? null : null, changePct: price > 0 && r.entry_price > 0 ? (price / r.entry_price - 1) * 100 : null, flags: flags(r, price), kapError: news.get(r.id) === null, news: (news.get(r.id) || []).map((i) => (i.kind ? i : { id: i.id, date: i.date, subject: i.subject, summary: i.summary })), gold: isGold(r.symbol) };
   });
   const closed = rows.filter((r) => r.status === 'closed');
-  return { items, stats: { closed: closed.length, ...Object.fromEntries(RESULTS.map((k) => [k, closed.filter((r) => r.result === k).length])) } };
+  const cases = items.filter((r) => r.status === 'closed').map((r) => ({ ...r, kind: kindOf(r.symbol), days: Math.round((Date.parse(r.closed) - Date.parse(r.created)) / 86400_000) }));
+  return { items, stats: { closed: closed.length, ...Object.fromEntries(RESULTS.map((k) => [k, closed.filter((r) => r.result === k).length])) }, autopsy: autopsy(cases) };
 }
 
 const row = (id) => { const r = db.prepare('SELECT * FROM theses WHERE id = ?').get(id); if (!r) throw new Error('Kayıt bulunamadı'); return r; };
@@ -120,12 +143,23 @@ export async function save(b, id = null) {
   return list();
 }
 
-export async function close(id, { result, lesson }) {
-  const r = row(id);
-  if (r.status !== 'open') throw new Error('Tez zaten kapalı');
+function validateReview({ result, lesson, cause }) {
   if (!RESULTS.includes(result)) throw new Error('Sonucu seç');
-  const q = await market.getQuote(r.symbol).catch(() => null);
-  db.prepare("UPDATE theses SET status = 'closed', result = ?, lesson = ?, closed = ?, closed_price = ? WHERE id = ?").run(result, text(lesson, 2000), today(), q?.price ?? null, id);
+  if (cause && !CAUSES.includes(cause)) throw new Error('Geçersiz neden');
+  return [result, text(lesson, 2000), result === 'dogru' ? null : cause || null];
+}
+/** Kapanmış kartın otopsisi (sonuç, neden, ders) sonradan düzeltilebilir; fikir ve fiyatlar değişmez. */
+export async function review(id, b) {
+  if (row(id).status !== 'closed') throw new Error('Önce tezi sonuçlandır');
+  db.prepare('UPDATE theses SET result = ?, lesson = ?, cause = ? WHERE id = ?').run(...validateReview(b), id);
+  return list();
+}
+export async function close(id, b) {
+  if (row(id).status !== 'open') throw new Error('Tez zaten kapalı');
+  const v = validateReview(b);
+  await applySplits();
+  const r = row(id), [q, bench] = await Promise.all([market.getQuote(r.symbol).catch(() => null), benchPct(r)]);
+  db.prepare("UPDATE theses SET status = 'closed', result = ?, lesson = ?, cause = ?, closed = ?, closed_price = ?, bench_pct = ? WHERE id = ?").run(...v, today(), q?.price ?? null, bench, id);
   await setAlert(id);
   return list();
 }
