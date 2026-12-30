@@ -415,7 +415,6 @@ export default {
   '[kısa]SKOR': 'SCORE',
   '[kısa]DEĞER': 'VALUE',
   '[kısa]KARŞ': 'COMP',
-  'Bilgi amaçlıdır; yatırım tavsiyesi değildir.': 'For information only; not investment advice.',
   'Ana ekran': 'Home',
   'Ana ekran (Esc)': 'Home (Esc)',
   'HİSSE KODU': 'TICKER',

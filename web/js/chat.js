@@ -1,5 +1,6 @@
 // AGENT CHAT: Claude / Codex oturumları, akışlı yanıt, katlanan araç grupları, KOMİTE (alt ajan) kartları,
 // izin ve soru kartları, dosya ekleri, eğik çizgi komutları, maliyet / tur / bağlam göstergesi
+import { CHAT_NOTE, TAX_RE, taxNote } from './notes.js';
 import { state, on, emit, api, wsCall, $, $$, h, esc, md, num, ago, dateTR, toast, modal, confirmBox, localGet, localSet, sqlDate, timeTR, today, selectSymbol } from './core.js';
 import { chatPermMode, selectChatPerm } from './chat-perm.js';
 import { t, tx, lang } from './i18n.js';
@@ -23,6 +24,7 @@ root.innerHTML = `
     </div>
     <div id="findList" class="table-wrap" style="max-height:260px;border-top:1px solid var(--line)"></div>
   </div>
+  <details class="spk-note chat-note" id="chatNote" open><summary><b>${t('Yasal Uyarı')}</b> <span class="dim">${t('yatırım danışmanlığı değildir')}</span></summary><div>${t(CHAT_NOTE)} <button class="ghost xs" id="chatNoteOk">${t('Okudum')}</button></div></details>
   <div class="chat-log" id="chatLog" aria-live="polite"></div>
   <div class="chat-foot" id="chatFoot">
     <div class="slash" id="slash" hidden></div>
@@ -500,12 +502,16 @@ function assistantBox(e) {
   }
   return el;
 }
+// Uyarı, kmy her açıldığında tam metinle gelir; "Okudum" ile o oturumda tek satıra iner
+$('#chatNote').open = !sessionStorage.getItem('bt.chatNote');
+$('#chatNoteOk').onclick = () => { sessionStorage.setItem('bt.chatNote', '1'); $('#chatNote').open = false; };
 // Hedef fiyat içeren AI yanıtına sabit uyarı (metinde zaten yoksa).
 export const NOT_ADVICE_RE = /hedef fiyat|fiyat hedefi|target price|price target/i;
 export function needsDisclaimer(text) { return NOT_ADVICE_RE.test(text || '') && !/yatırım tavsiyesi değildir|not investment advice/i.test(text || ''); }
 function finalizeAssistant(el, text) {
   $('.md', el).innerHTML = md(text);
-  $('.not-advice', el)?.remove();
+  $$('.not-advice, .tax-note', el).forEach((x) => x.remove());
+  if (TAX_RE.test(text || '')) $('.md', el).after(h(taxNote()));
   if (needsDisclaimer(text)) $('.md', el).after(h(`<div class="not-advice muted">⚠️ ${t('Bu bir yatırım tavsiyesi değildir.')}</div>`));
   el.dataset.raw = text;
   requestAnimationFrame(() => {

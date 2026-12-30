@@ -1,5 +1,6 @@
 // kmy terminal sekmesi: ana ekran, sembol sayfaları (özet · finans · skor · değer · karşılaştırma),
 // piyasa sayfaları (tarayıcı · sektör haritası · piyasa özeti) ve alttaki komut satırı
+import { spkTop } from './notes.js';
 import { xrayHtml, compareHtml } from './fund-view.js';
 import { state, on, emit, api, $, $$, h, esc, md, num, price, pct, cls, compact, dateTR, css, toast, modal, selectSymbol, askAgent, localGet, localSet, timeTR, sqlDate, srcTag, debounce, confirmBox, openPdfViewer, today } from './core.js';
 import { baseOptions, makeChart, palette } from './charts.js';
@@ -18,7 +19,6 @@ const PAGES = ['home', ...SYM_PAGES, 'screen', 'sectors', 'market', 'calendar', 
 const FKEYS = [['sum', t('ÖZET')], ['fin', t('FİNANS')], ['score', t('SKOR')], ['value', t('DEĞER')], ['comp', t('KARŞ')]];
 const SHORT = [t('[kısa]ÖZET'), t('[kısa]FİN'), t('[kısa]SKOR'), t('[kısa]DEĞER'), t('[kısa]KARŞ')];
 const RANGES = [['1d', t('1G')], ['5d', t('1H')], ['1mo', t('1A')], ['3mo', t('3A')], ['6mo', t('6A')], ['ytd', t('YBB')], ['1y', t('1Y')], ['5y', t('5Y')], ['max', t('Tümü')]];
-const DISCLAIMER = t('Bilgi amaçlıdır; yatırım tavsiyesi değildir.');
 // ÖZET alt sekmeleri: veri renderSum'da bir kez çekilir, sekme değişimi yalnız göster/gizle yapar
 const SUM_TABS = [['px', t('FİYAT · RAKAMLAR')], ['news', t('HABER AKIŞI')], ['docs', t('AJAN · BELGE · TEMETTÜ')]];
 // Ölçüt referansı yalnız günlük barlı aralıklarda çizilir: 5Y haftalık, TÜMÜ aylık veri gelir
@@ -93,6 +93,7 @@ root.innerHTML = `
   <button class="kt-fk kt-tool" id="ktHome" title="${t('Ana ekran (Esc)')}" aria-label="${t('Ana ekran')}">⌂</button>
 </nav>
 <div class="kt-body" id="ktBody">
+  ${spkTop()}
   <section class="kt-page kt-home" data-page="home">
     <div class="kt-hero">
       <h1 class="kt-title"><span class="acc">KMY</span> TERMINAL</h1>
@@ -114,7 +115,7 @@ root.innerHTML = `
     <div class="kt-sec"><div class="kt-sec-h">${t('SON ARANANLAR')}</div><div class="kt-chips" id="ktRecent"></div></div>
     <div class="kt-sec"><div class="kt-sec-h">${t('POPÜLER HİSSELER')} <span>BIST 30</span></div><div class="kt-popular" id="ktPopular">${SKEL}</div></div>
     <div class="kt-foot">
-      <div>${t('Veriler: KAP, İş Yatırım (temel veriler ve mali tablolar), Borsa İstanbul (~15 dk gecikmeli fiyatlar), Yahoo Finance ve ekonomi haber kaynakları.')} ${DISCLAIMER}</div>
+      <div>${t('Veriler: KAP, İş Yatırım (temel veriler ve mali tablolar), Borsa İstanbul (~15 dk gecikmeli fiyatlar), Yahoo Finance ve ekonomi haber kaynakları.')}</div>
       <div>${t('Klavye: 1–6 sayfa değiştirir · Esc ana ekran · / komut satırı')}</div>
     </div>
   </section>
@@ -188,7 +189,6 @@ root.innerHTML = `
     ${panel(`<span id="compTitle">${t('Sektör emsalleri')}</span>`, '<div class="table-wrap"><table class="t kt-table" id="compTable"></table></div>', {
       extra: `<form class="kt-inline" id="compForm" autocomplete="off"><input id="compAdd" placeholder="${t('SEMBOL EKLE: PGSUS, TAVHL')}" spellcheck="false"><button class="ghost">${t('EKLE')}</button><button type="button" class="ghost" id="compClear" hidden>${t('EKLENENLERİ TEMİZLE')}</button></form>` })}
     ${panel(`${t('Göreli performans')} ${sub(t('1 yıl · başlangıç = 100'))}`, '<div class="chart-box kt-comp-chart"><canvas id="compChart"></canvas></div><div class="kt-note" id="compChartNote"></div>')}
-    <div class="kt-disc">${DISCLAIMER}</div>
   </section>
 
   <section class="kt-page" data-page="screen" hidden>
@@ -1211,8 +1211,7 @@ function scoreHtml(s, sc, ctx, fin) {
   return `${pageHead(s, t('SKOR'), esc(note))}
     <div class="kt-score-top">${overall}${bars}${pio}</div>
     <div class="kt-grid kt-g3">${tables}</div>
-    <div class="kt-note">${esc(per)} · ${t('Değerleme medyanları: sektörde en az 3 geçerli değer yoksa BIST 100. Veri yoksa metrik ortalamaya katılmaz.')} ${fin?.source ? `· ${esc(tx(fin.source))}` : ''}</div>
-    <div class="kt-disc">${DISCLAIMER}</div>`;
+    <div class="kt-note">${esc(per)} · ${t('Değerleme medyanları: sektörde en az 3 geçerli değer yoksa BIST 100. Veri yoksa metrik ortalamaya katılmaz.')} ${fin?.source ? `· ${esc(tx(fin.source))}` : ''}</div>`;
 }
 
 // ── 4) DEĞER ──────────────────────────────────────
@@ -1274,8 +1273,7 @@ function valueHtml(s, V, ctx, fin) {
     </div>
     ${panel(`${t('Adil değer aralığı')} ${sub(t('dikey çizgi: güncel fiyat'))}`, `<div class="kt-fv">${fvRows}${band}${axis}</div>`)}
     ${panel(t('Yöntem ayrıntısı'), mDetail)}
-    <div class="kt-note">${t('Mali tablo tutarları TL’dir; S12A son dört çeyreğin toplamıdır. FD/FAVÖK yönteminde azınlık payları ve iştirakler dikkate alınmaz. Graham sayısı enflasyonlu ortamda yüksek çıkabilir.')} ${fin?.source ? `· ${esc(tx(fin.source))}` : ''}</div>
-    <div class="kt-disc">${DISCLAIMER}</div>`;
+    <div class="kt-note">${t('Mali tablo tutarları TL’dir; S12A son dört çeyreğin toplamıdır. FD/FAVÖK yönteminde azınlık payları ve iştirakler dikkate alınmaz. Graham sayısı enflasyonlu ortamda yüksek çıkabilir.')} ${fin?.source ? `· ${esc(tx(fin.source))}` : ''}</div>`;
 }
 
 // ── 5) KARŞ ───────────────────────────────────────

@@ -4,7 +4,7 @@ import { state, on, emit, api, $, $$, esc, num, money, cls, dateTR, today, toast
 import { setExtraCash } from './rebalance-view.js';
 import { t, tx, locale } from './i18n.js';
 import { parseTr } from './trnum.js';
-import { SPK_NOTE } from './notes.js';
+import { spkTop } from './notes.js';
 
 export const financeOn = () => state.settings?.financeModule === true;
 const root = $('#view-finance');
@@ -204,13 +204,12 @@ function paint() {
   const { plan: p, profile: f } = data;
   const ratio = f.emergency_target ? Math.min(100, (f.emergency_current / f.emergency_target) * 100) : 0;
   const scroll = root.scrollTop;
-  host.innerHTML = `${data.batches.map(batchCard).join('')}<div class="grid g2">${spendingCards()}</div>
+  host.innerHTML = `${spkTop()}${data.batches.map(batchCard).join('')}<div class="grid g2">${spendingCards()}</div>
     <div class="grid g2" style="margin-top:12px">${planCard(p, f)}</div>
     <div class="grid g2" style="margin-top:12px">${list('income', data.income)}${list('expense', data.expenses)}${list('debt', data.debts)}
       <div class="card"><h3>${t('Acil fon')}</h3>${f.emergency_target ? `<div class="num">${money(f.emergency_current)} / ${money(f.emergency_target)}</div><div style="height:8px;border-radius:2px;background:var(--line);margin:8px 0"><div style="height:8px;border-radius:2px;width:${ratio}%;background:var(--accent)"></div></div>${p.emergencyMonths != null ? `<div class="dim" style="font-size:11px">${t('Yaklaşık {n} aylık gideri karşılar.', { n: num(p.emergencyMonths, 1) })}</div>` : ''}` : `<div class="dim">${t('Henüz hedef yok. Genelde 3–6 aylık gider önerilir.')}</div>`}
         <form class="row" id="fnEm" style="margin-top:8px;align-items:flex-end"><div class="field" style="width:130px"><label>${t('Şu an (TL)')}</label><input name="cur" inputmode="decimal" value="${esc(show(f.emergency_current || ''))}"></div><div class="field" style="width:130px"><label>${t('Hedef (TL)')}</label><input name="tar" inputmode="decimal" value="${esc(show(f.emergency_target || ''))}"></div><button class="btn sec">${t('Kaydet')}</button></form></div></div>
-    <p class="muted" style="margin-top:12px">${t('Kayıtlar bu bilgisayarda, kmy’nin veri dosyasında durur; aldığın kmy yedeğine de şifresiz girer. Öncelik sırası genel bir yöntemdir, kişisel mali danışmanlık değildir.')}</p>
-    <p class="muted">${t(SPK_NOTE)}</p>`;
+    <p class="muted" style="margin-top:12px">${t('Kayıtlar bu bilgisayarda, kmy’nin veri dosyasında durur; aldığın kmy yedeğine de şifresiz girer. Öncelik sırası genel bir yöntemdir, kişisel mali danışmanlık değildir.')}</p>`;
   root.scrollTop = scroll;
   bindSpending();
   for (const b of $$('[data-add]', host)) b.onclick = () => openItem(b.dataset.add);

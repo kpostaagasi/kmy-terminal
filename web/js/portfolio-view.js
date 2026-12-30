@@ -1,7 +1,7 @@
 // PORTFÖY görünümü: özet, varlıklar, pozisyonlar & nakit, işlemler, dağılım, temettü, risk, içe aktarma, ayarlar
 import { state, on, emit, api, $, $$, h, esc, num, price, pct, cls, money, dateTR, today, toast, modal, confirmBox, selectSymbol, askAgent, localGet, localSet, css, debounce, timeTR } from './core.js';
 import { baseOptions, makeChart, doughnut, palette } from './charts.js';
-import { SPK_NOTE } from './notes.js';
+import { spkTop, taxNote } from './notes.js';
 import { t, tx, lang, locale } from './i18n.js';
 import { renderRebalance } from './rebalance-view.js';
 import { lookthroughHtml } from './fund-view.js';
@@ -25,7 +25,9 @@ const keyLabel = (k) => tx(k);
 const trItems = (items) => (items || []).map((x) => ({ ...x, key: keyLabel(x.key) }));
 
 root.innerHTML = `<div class="subtabs" role="tablist">${TABS.map(([k, l]) => `<button role="tab" data-t="${k}">${l}</button>`).join('')}
-  <span style="flex:1"></span><button class="btn" id="pfAdd" style="margin:5px 0">${t('＋ Yeni işlem')}</button></div><div class="pad" id="pfBody"></div>`;
+  <span style="flex:1"></span><button class="btn" id="pfAdd" style="margin:5px 0">${t('＋ Yeni işlem')}</button></div><div class="pad pf-note" id="pfNote">${spkTop()}</div><div class="pad" id="pfBody"></div><div class="pad pf-note" id="pfTax" hidden>${taxNote()}</div>`;
+// Yalnız kayıt ve ayar olan sekmelerde yatırım uyarısı, vergi rakamı olmayan sekmelerde vergi uyarısı gösterilmez
+const NO_SPK = ['islemler', 'aktar', 'ayarlar'], TAX_TABS = ['varliklar', 'islemler', 'temettu', 'dengeleme', 'risk', 'sanal', 'aktar', 'ayarlar'];
 $('.subtabs', root).addEventListener('click', (e) => { const b = e.target.closest('[data-t]'); if (b) { tab = b.dataset.t; localSet('pfTab', tab); emit('pf:tab', tab); render(); } });
 $('#pfAdd').onclick = () => openTxModal();
 const body = $('#pfBody');
@@ -41,6 +43,7 @@ const goTab = (k) => { tab = k; localSet('pfTab', tab); emit('pf:tab', tab); ren
 function render() {
   if (!TABS.some(([k]) => k === tab)) tab = 'ozet'; // kaldırılmış sekme adı saklı kalmış olabilir
   $$('.subtabs [data-t]', root).forEach((b) => b.classList.toggle('active', b.dataset.t === tab));
+  $('#pfNote').hidden = NO_SPK.includes(tab); $('#pfTax').hidden = !TAX_TABS.includes(tab);
   const scroll = root.scrollTop;
   const fn = { ozet: renderSummary, varliklar: renderHoldings, pozisyonlar: renderPositions, islemler: renderTx, dagilim: renderDist, temettu: renderDiv, dengeleme: () => renderRebalance(body, () => tab === 'dengeleme'), risk: renderRisk, tez: () => renderThesis(body, () => tab === 'tez'), sanal: () => renderPaper(body, () => tab === 'sanal'), aktar: renderImport, ayarlar: renderSettings }[tab];
   Promise.resolve(fn()).then(() => { root.scrollTop = scroll; });
@@ -260,12 +263,6 @@ function renderHoldings() {
   applyFilter();
 }
 // ── Vergi (tahmini stopaj) ───────────────────────
-const GIB_GUIDE = 'https://www.gib.gov.tr/yardim-ve-kaynaklar/rehberler';
-// Vergi uyarısı (K15): tahminler hata içerebilir; resmî kaynağa yönlendirir
-function taxNote(rules) {
-  const src = rules?.source?.url || GIB_GUIDE;
-  return `<div class="dim" style="font-size:10.5px;margin-top:4px">${t('Vergi bilgileri genel niteliktedir, hata içerebilir ve vergi danışmanlığı değildir.')} ${t('Ayrıntı:')} <a href="${esc(src)}" target="_blank" rel="noopener">${t('GİB rehberi')}</a> · ${t('VİMER 189')}${rules?.version ? ` · <span title="${esc(t('Son kontrol {d}', { d: rules.checkedAt }))}">${t('kurallar {v}', { v: esc(rules.version) })}</span>` : ''}${rules?.stale ? ` · <b class="down">${t('Vergi kuralları güncel olmayabilir')}</b>` : ''}</div>`;
-}
 const TAX_CLASS_LABELS = {
   bist_share: 'BIST payı (%0)', mkyo_share: 'Menkul kıymet yatırım ortaklığı payı (kazancın %10\'u)',
   equity_fund: 'Hisse senedi yoğun fon (%0)', fund_bist51: 'Portföyünün en az %51\'i BIST payı olan fon',
@@ -598,8 +595,7 @@ async function renderRisk() {
     ${contributionCard(r)}
     ${stressCard()}
     <div class="card" style="margin-top:12px"><h3>${t('Aylık getiriler')}</h3><div id="monthly"></div></div>
-    <div class="card" style="margin-top:12px"><h3>${t('Çeyreklik getiri (TWR, %)')}</h3><div class="chart-box sm"><canvas id="rQuarter"></canvas></div></div>
-    <p class="muted" style="margin-top:12px">${t(SPK_NOTE)}</p>`;
+    <div class="card" style="margin-top:12px"><h3>${t('Çeyreklik getiri (TWR, %)')}</h3><div class="chart-box sm"><canvas id="rQuarter"></canvas></div></div>`;
   bindStress();
   perfChart($('#rPerf'), 'level', false, riskRange);
   $('#perfMode').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; $$('#perfMode button').forEach((x) => x.classList.toggle('active', x === b)); perfChart($('#rPerf'), b.dataset.m, false, riskRange); };

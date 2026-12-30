@@ -45,6 +45,11 @@
 - KAP paneli fonları da gösterir (fon kodu seçilince; aylık Portföy Dağılım Raporu dahil). Fon kartından raporu asistana okutma ve ortak hisseleri sordurma: mesaj hazır yazılır, kullanıcı gönderir.
 - Terminal › KARŞ: fonlar yan yana (getiri, içerik, ücret, risk, büyüklük, para girişi).
 
+### Değişen (yasal uyarılar)
+- SPK uyarısı (III-37.1 EK/3) Portföy, Finansal Durum, Terminal ve Raporlar'da içerikten önce ve aynı yazı boyutunda gösterilir; ilk açılış onayında da tam metin yer alır.
+- Asistan sohbetinin başında EK/4 uyarısı; vergiden söz eden yanıtların altında vergi uyarısı.
+- Vergi rakamı olan bütün Portföy sekmelerinde vergi uyarısı ve GİB bağlantıları.
+
 ### Eklenen (sanal portföy ve Tez Kartı)
 - Portföy › Sanal portföy: gerçek para olmadan, kmy'nin gördüğü son fiyatla alım satım; BIST 100, gram altın ve dolarla karşılaştırma. Ayrı tablolarda durur, gerçek portföyü etkilemez.
 - Portföy › Tez Kartı: alış nedeni, fikri değiştirecek koşul, isteğe bağlı fiyat alarmı ve gözden geçirme günü, sonuç ve öğrenilen. "Bu fikir nasıl çöker?" sorusu asistana hazır yazılır.

@@ -1,6 +1,7 @@
 // İlk açılışta beta / kullanım koşulları / gizlilik / SPK onayı. Onay verilmeden uygulama kullanılamaz.
 import { h, localGet, localSet } from './core.js';
 import { t } from './i18n.js';
+import { spkTop } from './notes.js';
 
 export const ONAY_SURUM = 'beta-1';
 export const onayVerildi = () => localGet('onay', null)?.v === ONAY_SURUM;
@@ -12,6 +13,7 @@ export function onayIste() {
       <header><span>${t('kmy terminal — Beta')}</span></header>
       <div class="body">
         <p>${t('Bu uygulama ücretsiz bir beta sürümdür ve yalnız kişisel kullanım içindir.')}</p>
+        ${spkTop()}
         <p><b>${t('Bu bir yatırım tavsiyesi değildir.')}</b> ${t('Fiyatlar, sinyaller, hedef fiyatlar ve yapay zekâ çıktıları yalnız bilgilendirme amaçlıdır; veriler gecikmeli veya hatalı olabilir.')}</p>
         <p><a href="/yasal/kullanim-kosullari.md" target="_blank">${t('Kullanım Koşulları')}</a> · <a href="/yasal/gizlilik.md" target="_blank">${t('Gizlilik Politikası')}</a> · <a href="/yasal/spk-uyari.md" target="_blank">${t('SPK Uyarısı')}</a></p>
         <label><input type="checkbox" data-onay> ${t('Okudum, anladım ve kabul ediyorum.')}</label>

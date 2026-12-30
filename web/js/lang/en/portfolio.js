@@ -991,4 +991,10 @@ export default {
   '{s} tezim: “{i}” Fikrimi değiştirecek şey: “{b}” Şu KAP bildirimleri bu tezi etkiler mi (id: {ids})? İçeriklerini get_kap_detail ile oku; her biri için destekliyor, zayıflatıyor ya da ilgisiz de ve nedenini kısaca yaz. Alım ya da satım önerme.': 'My thesis on {s}: “{i}” What would change my mind: “{b}” Do these KAP disclosures affect it (ids: {ids})? Read them with get_kap_detail; for each, say whether it supports, weakens or is unrelated to the thesis, and briefly why. Do not recommend buying or selling.',
   'BIST hissesi için yazdığın kart, KAP’ta TEZ işaretli yeni haber çıkınca uyarır. Haberler kelimelere göre ayrılır; önemsizler karışabilir, önemli bir haber de kaçabilir.': 'A card for a BIST stock warns you when new KAP news marked as thesis-relevant appears. News is sorted by keywords, so minor items can slip in and an important one can be missed.',
   'Geçersiz bildirim': 'Invalid disclosure',
+  // ── Yasal uyarılar ──
+  'Yasal Uyarı': 'Legal notice',
+  'yatırım danışmanlığı değildir': 'not investment advice',
+  'Okudum': 'I have read this',
+  'Dijital Vergi Dairesi': 'Digital Tax Office',
+  'Size sunduğum yatırım bilgi, yorum ve tavsiyeleri yatırım danışmanlığı kapsamında değildir. Bu tavsiyeler genel nitelikte olup, özel olarak sizin mali durumunuz ile risk ve getiri tercihlerinize uygun olarak hazırlanmadı. Bu nedenle, sadece burada yer alan bilgilere dayanılarak yatırım kararı verilmesi beklentilerinize uygun sonuçlar doğurmayabilir.': 'The investment information, comments and recommendations I provide are not investment advisory services. They are general in nature and were not prepared specifically for your financial situation or your risk and return preferences. Therefore, making an investment decision based solely on the information given here may not produce results that meet your expectations.',
 };

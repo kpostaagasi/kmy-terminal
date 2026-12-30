@@ -2,7 +2,6 @@
 // düz kodla çeker; buradaki açıklamalar sabit metindir, yapay zekâ kullanılmaz.
 import { api, $, esc, num, dateTR, timeTR } from './core.js';
 import { t, tx, locale } from './i18n.js';
-import { SPK_NOTE } from './notes.js';
 
 const NAMES = {
   tr_cpi: t('Enflasyon (TÜFE, yıllık)'), tr_rate: t('TCMB politika faizi'), tr_unemp: t('İşsizlik oranı'), tr_gdp: t('Büyüme (GSYH)'),
@@ -76,8 +75,7 @@ export async function loadMacro(host, isVisible) {
     <div class="kt-mini-h" style="margin-top:14px">${t('Yaklaşan açıklamalar')} · ${future.length}</div>${evTable(future)}
     ${past.length ? `<div class="kt-mini-h" style="margin-top:14px">${t('Son iki hafta')} · ${past.length}</div>${evTable(past)}` : ''}
     <div class="dim" style="font-size:11px;margin-top:10px">${t('Piyasa beklentisi bu ekranda yok; Trading Economics takviminden bakabilirsin:')} ${link('https://tradingeconomics.com/calendar', 'tradingeconomics.com/calendar')}. ${t('“Bu ne demek?” açıklamaları genel eğilimi anlatır; piyasa her zaman böyle tepki vermez.')}</div>
-    <div class="dim" style="font-size:11px;margin-top:4px">${t('Kaynaklar: TÜİK, TCMB, OECD, BLS, BEA, Fed.')} ${oecdAt ? t('Türkiye işsizlik ve büyüme: TÜİK verisi, OECD Data Explorer üzerinden (CC BY 4.0), {d} tarihinde alındı.', { d: when(oecdAt) }) : ''} ${blsAt ? t('BLS verisi {d} tarihinde alındı.', { d: when(blsAt) }) : ''} BLS.gov cannot vouch for the data or analyses derived from these data after the data have been retrieved from BLS.gov.</div>
-    <p class="muted" style="margin-top:10px">${t(SPK_NOTE)}</p>`;
+    <div class="dim" style="font-size:11px;margin-top:4px">${t('Kaynaklar: TÜİK, TCMB, OECD, BLS, BEA, Fed.')} ${oecdAt ? t('Türkiye işsizlik ve büyüme: TÜİK verisi, OECD Data Explorer üzerinden (CC BY 4.0), {d} tarihinde alındı.', { d: when(oecdAt) }) : ''} ${blsAt ? t('BLS verisi {d} tarihinde alındı.', { d: when(blsAt) }) : ''} BLS.gov cannot vouch for the data or analyses derived from these data after the data have been retrieved from BLS.gov.</div>`;
   // Sayfa açık kaldıkça yenilenir; hangi kaynağa gidileceğine sunucu karar verir
   clearInterval(timer);
   timer = setInterval(() => { if (!isVisible()) { clearInterval(timer); timer = null; } else if (!document.hidden) loadMacro(host, isVisible); }, 15 * 60_000);

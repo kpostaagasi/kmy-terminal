@@ -2,7 +2,6 @@
 import { api, $, $$, esc, num, price, pct, money, cls, dateTR, toast, modal, confirmBox, selectSymbol } from './core.js';
 import { t, tx } from './i18n.js';
 import { parseTr } from './trnum.js';
-import { SPK_NOTE } from './notes.js';
 
 let host = null, active = () => false, d = null;
 const qtyFmt = (q) => num(q, Number.isInteger(q) ? 0 : 4);
@@ -39,7 +38,7 @@ function paint() {
       <div class="dim" style="font-size:11px;margin-top:6px">${t('Başlattığın günden bugüne. Kısa süreli sonuç, yöntemin iyi olduğunu göstermez.')}</div></div></div>
     <div class="card" style="margin-top:12px"><h3>${t('Sanal işlemler')} · ${d.trades.length}</h3>${d.trades.length ? `<div class="table-wrap" style="max-height:320px;overflow:auto"><table class="t"><tbody>${d.trades.map((x) => `<tr><td class="num">${dateTR(x.date)}</td><td>${x.side === 'BUY' ? t('Alış') : t('Satış')}</td><td class="mono">${esc(x.symbol)}</td><td class="r num">${qtyFmt(x.qty)} × ${price(x.price)}${x.currency === 'TRY' ? '' : ` ${esc(x.currency)}`}</td><td class="r num">${money(x.qty * x.price * x.fx, 'TRY', 2)}</td><td class="dim" style="white-space:normal">${esc(x.note || '')}</td></tr>`).join('')}</tbody></table></div>` : `<div class="empty">${t('Henüz işlem yok.')}</div>`}</div>
     <p class="muted" style="margin-top:12px">${t('İşlem, kmy’nin gördüğü son fiyattan yazılır; veri gecikmeli olabilir ve gerçekte aynı fiyattan alamayabilirsin. Borsa kapalıyken son kapanış, fonda son açıklanan fiyat kullanılır; valör beklenmez. Vergi düşülmez; BIST temettüsü %15 stopajla eklenir, yabancı hisse temettüsü eklenmez.')}</p>
-    <p class="muted">${t(SPK_NOTE)}</p><button class="btn sec" id="ppReset">${t('Sanal portföyü sıfırla')}</button>`;
+    <button class="btn sec" id="ppReset">${t('Sanal portföyü sıfırla')}</button>`;
   $('#ppBuy').onclick = () => openTrade('BUY');
   for (const b of $$('[data-sell]', host)) b.onclick = () => openTrade('SELL', b.dataset.sell);
   for (const b of $$('[data-sym]', host)) b.onclick = () => selectSymbol(b.dataset.sym);

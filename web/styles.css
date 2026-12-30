@@ -720,3 +720,10 @@ html.native-mac :is(.topbar, .tickerbar, .statusbar, .panel-bar, .panel-head, .r
 @media (prefers-reduced-motion: reduce) { .yolo-badge { animation: none; } }
 .upd-notes { margin: 6px 0; max-height: 240px; overflow: auto; }
 .upd-notes summary { cursor: pointer; }
+
+/* Yasal uyarılar (web/js/notes.js): içerikten önce, içerikle aynı boyutta */
+.spk-note { border: 1px solid color-mix(in srgb, var(--accent-bg) 50%, var(--line)); border-left-width: 3px; border-radius: 3px; background: color-mix(in srgb, var(--accent-bg) 5%, var(--panel)); padding: 8px 10px; line-height: 1.45; margin-bottom: 12px; }
+.pf-note { padding-bottom: 0; } .pf-note .spk-note { margin-bottom: 0; } #pfTax { padding: 0 14px 14px; }
+.kt-body > .spk-note { margin-bottom: 8px; }
+.chat-note { margin: 8px 12px 0; font-size: var(--chat-font); max-height: 45%; overflow: auto; flex-shrink: 0; } .chat-note:not([open]) { padding: 4px 10px; } .chat-note summary { cursor: pointer; }
+.tax-note { font-size: 12px; color: var(--text-2); margin-top: 6px; line-height: 1.45; }
