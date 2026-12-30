@@ -342,7 +342,7 @@ export function openSettings(section = 'genel') {
         + card(`<div id="sSrcList">${t('Yükleniyor…')}</div><p class="stg-note">${t('Kapalı kaynaktan fiyat alınmaz; o semboller boş görünür.')}</p>`, t('Kaynak seçimi'));
       api('/data-sources').then((list) => {
         const box = $('#sSrcList'); if (!box) return;
-        box.innerHTML = list.map((x) => row(`${esc(x.label)} <span class="pill">${esc(t(x.status))}</span>`, esc(x.covers.join(', ')), toggle('sSrc_' + x.id, x.enabled))).join('');
+        box.innerHTML = list.map((x) => row(`${esc(x.label)} <span class="pill">${esc(t(x.status))}</span>`, esc(x.covers.map((c) => t(c)).join(', ')), toggle('sSrc_' + x.id, x.enabled))).join('');
         for (const x of list) $('#sSrc_' + x.id).onchange = () => save({ dataSources: Object.fromEntries(list.map((y) => [y.id, $('#sSrc_' + y.id).checked])) });
       }).catch(() => {});
       const dimInbox = () => $('#sInboxRow').classList.toggle('off', !$('#sInbox').checked);

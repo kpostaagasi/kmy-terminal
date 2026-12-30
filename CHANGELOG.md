@@ -57,6 +57,9 @@
 ### Düzeltilen (yurt dışı hisse)
 - BRK-B gibi tireli ABD kodları ve başka ülke borsalarındaki hisseler TL kaydediliyor, sahte kâr gösteriyordu. Eski hatalı kayıtlar için uyarı verilir.
 
+### Düzeltilen (İngilizce arayüz)
+- Portföy uyarıları, hata iletileri, fon türleri ve veri kaynakları İngilizce arayüzde Türkçe kalıyordu. Yeni metnin çevirisi unutulursa test uyarır.
+
 ### Eklenen (Tez Kartı: fon haberleri)
 - Fon için yazılan Tez Kartı da KAP'ı izler: izahname, içtüzük, strateji, ücret değişikliği, yatırımcı duyurusu, tasfiye ve birleşmede uyarır; rutin raporlarda uyarmaz.
 - Altın kartı: fiyat bir haftada %5 ve üzeri oynarsa, Fed faizi ya da ABD enflasyonu beklentiden sapınca uyarır.

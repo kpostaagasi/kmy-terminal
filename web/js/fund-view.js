@@ -38,7 +38,7 @@ export function compareHtml({ funds, missing }) {
   const row = (l, fn) => `<tr><td>${l}</td>${funds.map((f) => `<td class="r num">${fn(f)}</td>`).join('')}</tr>`;
   const head = (l) => `<tr><td colspan="${funds.length + 1}" class="dim"><b>${l}</b></td></tr>`;
   return `<thead><tr><th></th>${funds.map((f) => `<th class="r" title="${esc(f.title || '')}">${esc(f.code)}</th>`).join('')}</tr></thead><tbody>
-    ${row(t('Fon türü'), (f) => `<span style="white-space:normal">${esc(f.category || '—')}</span>`)}
+    ${row(t('Fon türü'), (f) => `<span style="white-space:normal">${esc(f.category ? tx(f.category) : '—')}</span>`)}
     ${head(t('Getiri (TL)'))}${row(t('1 ay'), (f) => ret(f.returns.m1))}${row(t('3 ay'), (f) => ret(f.returns.m3))}${row(t('6 ay'), (f) => ret(f.returns.m6))}${row(t('1 yıl'), (f) => ret(f.returns.y1))}
     ${head(t('İçerik'))}${groups.map(([g, l]) => row(esc(tx(l)), (f) => { const x = f.groups.find((y) => y.group === g); return x ? pct(x.pct, 1, false) : '—'; })).join('')}
     ${head(t('Maliyet, risk, büyüklük'))}${row(t('Yıllık yönetim ücreti'), (f) => (f.fee ? pct(f.fee, 2, false) : '—'))}${row(t('Risk değeri'), (f) => (f.risk ? `${f.risk} / 7` : '—'))}

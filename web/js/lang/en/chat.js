@@ -419,4 +419,8 @@ export default {
   'Günlük bütçe doldu; yeni tur gönderilemiyor. Limiti değiştirin veya uyarı moduna alın.': 'Daily budget is full; no new turns can be sent. Change the limit or switch to warn-only.',
   'Bu mesaj henüz yüklenmedi; \"Önceki mesajları yükle\" düğmesini kullanın': "This message is not loaded yet; use the \"Load earlier messages\" button",
   'Günlük asistan bütçesi doldu. Yeni tur göndermek için limiti artırın veya \"Sadece uyar\" moduna alın.': "Daily assistant budget is full. Raise the limit to keep sending, or switch to warn-only.",
+  // ── Dil denetimi ──
+  'siz': 'you',
+  'asistan': 'assistant',
+  'Aşağıdaki analizi mcp__borsa__save_report aracıyla HTML rapor olarak kaydet. Başlık ve bölümleri koru, yeni veri uydurma.\n\n{text}': 'Save the analysis below as an HTML report with the mcp__borsa__save_report tool. Keep the headings and sections, do not invent new data.\n\n{text}',
 };

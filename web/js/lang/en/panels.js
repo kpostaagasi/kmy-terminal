@@ -195,4 +195,7 @@ export default {
   'Henüz hedef fiyat çıkarılmış rapor yok. Kurum raporlarını tara, sonra buraya dön.': 'No report with an extractable target price yet. Scan broker reports, then come back.',
   'Kurum satırına tıkla: o kurumun raporlarına filtrelenmiş akış açılır.': 'Click a broker row: the feed opens filtered to that broker.',
   'En çok konuşulan semboller. Sembol yazınca kurum tablosu açılır.': 'Most-discussed symbols. Type a symbol to open the broker table.',
+  // ── Dil denetimi ──
+  'Getir': 'Fetch',
+  'kmy terminal — Beta': 'kmy terminal — Beta',
 };

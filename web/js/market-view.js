@@ -238,7 +238,7 @@ root.innerHTML = `
     <div class="kt-panel"><div class="kt-pb">
       <div class="row" style="gap:10px;flex-wrap:wrap;margin-bottom:8px">
         <span class="seg" id="cpScope"><button data-c="watchlist">${t('Listem')}</button><button data-c="portfolio">${t('Portföyüm')}</button><button data-c="all">${t('Tümü')}</button></span>
-        <span class="seg" id="cpKinds"><button data-k="temettu">${t('Temettü')}</button><button data-k="sermaye">${t('Sermaye artırımı')}</button><button data-k="tcmb">TCMB</button><button data-k="tufe">TÜFE</button><button data-k="bilanco">${t('Bilanço')}</button></span>
+        <span class="seg" id="cpKinds"><button data-k="temettu">${t('Temettü')}</button><button data-k="sermaye">${t('Sermaye artırımı')}</button><button data-k="tcmb">TCMB</button><button data-k="tufe">${t('TÜFE')}</button><button data-k="bilanco">${t('Bilanço')}</button></span>
         <button class="ghost xs" id="cpIcs">${t('Dışa aktar')}</button>
       </div>
       <div class="kt-note" id="cpWarn" hidden></div>
@@ -562,7 +562,7 @@ function symbolContext() {
 
 function renderHead() {
   const s = curSym, q = state.quotes[s];
-  const src = q ? [q.source, q.delayed ? t('~15 dk gecikmeli') : t('anlık'), timeTR(q.time)].filter(Boolean).join(' · ') : '';
+  const src = q ? [tx(q.source), q.delayed ? t('~15 dk gecikmeli') : t('anlık'), timeTR(q.time)].filter(Boolean).join(' · ') : '';
   $('#symHead').innerHTML = `<div><div class="code">${esc(s)}</div><div class="name">${esc(tx(q?.longName || q?.name || names.get(s) || ''))} ${q?.exchange ? `· ${esc(q.exchange)}` : ''}</div></div>
     <div class="price">${q ? price(q.price) : '…'} <span class="dim cur">${esc(q?.currency || '')}</span>${srcTag(q)}</div>
     <div class="chg ${cls(q?.change)}">${q?.change != null ? `${q.change > 0 ? '+' : ''}${price(q.change)} (${pct(q.changePct)})` : ''}</div>
@@ -604,7 +604,7 @@ function renderSum() {
     if (!f) {
       $('#fund').innerHTML = dimMsg(t('Temel veriler yalnızca BIST hisseleri için var.'));
       if (/^[A-Z0-9]{3}$/.test(s)) {
-        api(`/funds/${enc(s)}/xray`).then((x) => { if (!fresh() || !x) return; $('#fundTitle').textContent = t('Fon röntgeni'); $('#fundNote').textContent = `TEFAS · ${x.category || ''}`; $('#fund').innerHTML = xrayHtml(x); }).catch(() => {});
+        api(`/funds/${enc(s)}/xray`).then((x) => { if (!fresh() || !x) return; $('#fundTitle').textContent = t('Fon röntgeni'); $('#fundNote').textContent = `TEFAS · ${tx(x.category || '')}`; $('#fund').innerHTML = xrayHtml(x); }).catch(() => {});
       }
       loadYahooDividends(s, fresh);
       return;
@@ -1495,7 +1495,7 @@ root.addEventListener('click', (e) => {
 $('#calSeg').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; calScope = b.dataset.c; localSet('calScope', calScope); segActive(); loadCalendar(); };
 
 // ── TAKVİM sayfası: temettü + TCMB + bilanço, gün gün (GET /api/calendar) ───────────
-const CAL_KIND_LBL = { temettu: t('Temettü'), sermaye: t('Sermaye artırımı'), tcmb: 'TCMB', tufe: 'TÜFE', bilanco: t('Bilanço') };
+const CAL_KIND_LBL = { temettu: t('Temettü'), sermaye: t('Sermaye artırımı'), tcmb: 'TCMB', tufe: t('TÜFE'), bilanco: t('Bilanço') };
 const CAL_GROUPS = [['son_gunler', t('Son günler')], ['bugun', t('Bugün')], ['yarin', t('Yarın')], ['hafta', t('Bu hafta')], ['tarih', t('Daha sonra')]];
 const CAL_PERIOD = { 1: t('3 aylık'), 2: t('6 aylık'), 3: t('9 aylık'), 4: t('[dönem]yıllık') };
 const isoPlus = (d, n) => { const x = new Date(`${d}T00:00:00Z`); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };

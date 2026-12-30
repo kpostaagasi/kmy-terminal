@@ -47,7 +47,7 @@ function rowHtml(sym) {
   // Kaldırılmış kod: satır açılır (geçmiş fiyat var) ama neden kaldırıldığı satırın ipucunda yazar.
   const d = uni.delisted[sym];
   const why = d ? `${t('BIST listesinden kaldırıldı')} (${d.removedAt}) — ${t('son adı')}: ${d.name || '—'}${d.candidates?.length ? ` · ${t('muhtemel yeni kod')}: ${d.candidates.map((c) => c.symbol).join(', ')} (${t('doğrulatın')})` : ''}` : '';
-  const tip = `${tx(q?.longName || q?.name || sym)}${q ? ` · ${q.source || ''}${q.delayed ? ` · ${t('~15 dk gecikmeli')}` : ''}` : ''}${why ? ` — ${why}` : ''}`;
+  const tip = `${tx(q?.longName || q?.name || sym)}${q ? ` · ${tx(q.source || '')}${q.delayed ? ` · ${t('~15 dk gecikmeli')}` : ''}` : ''}${why ? ` — ${why}` : ''}`;
   const c = q?.changePct;
   // Sunucu her quote'a 1 günlük 5 dakikalık kapanış dizisi koyar (spark); veri yoksa hücre boş kalır, kutu çizilmez.
   const sp = q?.spark;

@@ -255,7 +255,7 @@ const TICK_NAMES = { XU100: 'XU100', XU030: 'XU030', XBANK: 'XBANK', USDTRY: 'US
 function renderTicker() {
   $('#ticker').innerHTML = TICKER.map((s) => {
     const q = state.quotes[s];
-    const tip = q ? `${tx(q.name)} · ${q.source || ''}${q.delayed ? ` · ${t('yaklaşık 15 dk gecikmeli')}` : ''} · ${timeTR(q.time)}` : s;
+    const tip = q ? `${tx(q.name)} · ${tx(q.source || '')}${q.delayed ? ` · ${t('yaklaşık 15 dk gecikmeli')}` : ''} · ${timeTR(q.time)}` : s;
     return `<div class="tick" data-s="${s}" title="${esc(tip)}"><span class="n">${TICK_NAMES[s] || s}</span><span class="v">${q ? price(q.price) : '…'}</span><span class="c ${cls(q?.changePct)}">${q ? pct(q.changePct) : ''}</span></div>`;
   }).join('');
   fitTicker();

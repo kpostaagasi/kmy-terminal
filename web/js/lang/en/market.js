@@ -653,4 +653,6 @@ export default {
   'Beklenti, resmî kurumların anket ve model tahminleridir; haberlerde geçen piyasa beklentisinden farklı olabilir ve gerçekleşmeyebilir. ABD enflasyonu anket değil, Cleveland Fed’in günlük model tahminidir. Türkiye işsizliği için resmî beklenti yayımlanmıyor.': 'Expectations are surveys and model estimates from official institutions; they can differ from the market consensus quoted in the news and may not come true. US inflation is not a survey but the Cleveland Fed’s daily model estimate. No official expectation is published for Turkish unemployment.',
   'Bazı beklentiler yenilenemedi: {s}': 'Some expectations could not be refreshed: {s}',
   'Beklentiler: TCMB Piyasa Katılımcıları Anketi; Federal Reserve Bank of Cleveland, Philadelphia ve New York.': 'Expectations: CBRT Survey of Market Participants; Federal Reserve Banks of Cleveland, Philadelphia and New York.',
+  // ── Dil denetimi ──
+  'TÜFE': 'CPI',
 };
