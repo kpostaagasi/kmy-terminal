@@ -152,7 +152,9 @@ export function tableToItems(rows, type) {
   }
   if (!raw.length) throw new Error('Ekstrede okunabilir işlem satırı yok');
   // out/in sütunlarında eksi = çıkış; kartın tek tutar sütununda işaret bankaya göre değişir
-  const flip = type === 'card' && !(col.out >= 0 && col.in >= 0) && raw.filter((x) => x.v > 0).length >= raw.length / 2;
+  // Önce yönü kesin satırlar: kart ödemesi ve iade eksiyse harcama artıdır. Böyle satır yoksa (ya da çelişiyorsa) çoğunluk harcama sayılır
+  const sure = raw.reduce((n, x) => { const f = trFold(x.description); return TRANSFER.test(f) || /\biade\b/.test(f) ? n - Math.sign(x.v) : n; }, 0);
+  const flip = type === 'card' && !(col.out >= 0 && col.in >= 0) && (sure ? sure > 0 : raw.filter((x) => x.v > 0).length >= raw.length / 2);
   return {
     skipped, rows: raw.map(({ date, description, v }) => {
       const spent = flip ? v > 0 : v < 0, f = trFold(description);

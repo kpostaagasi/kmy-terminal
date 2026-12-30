@@ -29,6 +29,9 @@ const r = E.readStatement(Buffer.from(card), 'x.csv', 'card');
 eq('kart: türler', r.rows.map((x) => x.kind), ['expense', 'expense', 'expense', 'refund', 'transfer', 'expense']);
 assert('toplam satırı atlanır', r.skipped === 1);
 eq('harcamayı eksi yazan kart', E.readStatement(Buffer.from('Tarih,Açıklama,Tutar\n03.12.2026,A,-10\n04.12.2026,B,-20\n05.12.2026,C,5\n'), 'x.csv', 'card').rows.map((x) => x.kind), ['expense', 'expense', 'refund']);
+const few = (s) => E.readStatement(Buffer.from(`Tarih;Açıklama;Tutar\n${s.map(([d, v]) => `03.12.2026;${d};${v}`).join('\n')}\n`), 'x.csv', 'card').rows.map((x) => x.kind);
+eq('az harcamalı ay: ödeme ve iade çoğunlukta', few([['ŞOK MARKET', '1.486,75'], ['H&M İADE', '-749,90'], ['ÖDEMENİZ İÇİN TEŞEKKÜRLER', '-6.250,40']]), ['expense', 'refund', 'transfer']);
+eq('aynı ay, harcamayı eksi yazan kart', few([['ŞOK MARKET', '-1.486,75'], ['H&M İADE', '749,90'], ['ÖDEMENİZ İÇİN TEŞEKKÜRLER', '6.250,40']]), ['expense', 'refund', 'transfer']);
 const enc = Buffer.from('Tarih;A\xe7\xfdklama;Tutar\n03.12.2026;\xdeOK MARKET;-10,00\n04.12.2026;MAA\xde;100,00\n05.12.2026;KRED\xdd KARTI \xd6DEMES\xdd;-50,00\n', 'latin1');
 eq('hesap + Windows-1254 kodlaması', E.readStatement(enc, 'x.csv', 'account').rows.map((x) => [x.description, x.kind]), [['ŞOK MARKET', 'expense'], ['MAAŞ', 'income'], ['KREDİ KARTI ÖDEMESİ', 'transfer']]);
 eq('borç/alacak sütunları', E.readStatement(Buffer.from('Tarih;Açıklama;Borç;Alacak\n03.12.2026;KİRA;13.000,00;\n04.12.2026;BURS;;5.000,00\n'), 'x.csv', 'account').rows.map((x) => [x.amount, x.kind]), [[13000, 'expense'], [5000, 'income']]);
@@ -138,6 +141,10 @@ assert('ekstre aracı onay ister', WRITE_TOOLS.includes('import_statement') && !
 assert('SDK onayından sonra çalışır; plan modunda çalışmaz', authorizeSdkTool('import_statement', { mode: 'default' }).allow && authorizeSdkTool('add_transaction', { mode: 'default' }).allow && !authorizeSdkTool('import_statement', { mode: 'plan' }).allow);
 const viaTool = await runTool('import_statement', { type: 'account', rows: [{ date: '2027-01-05', description: 'A101', amount: 80, kind: 'expense' }] }, () => {});
 assert('araç üzerinden aktarım', viaTool.added === 1);
+
+fs.mkdirSync(path.join(WS, 'uploads'), { recursive: true }); fs.writeFileSync(path.join(WS, 'uploads', 'b.xls'), 'x'); fs.writeFileSync(path.join(WS, 'disari.txt'), 'x');
+fin.dropFailed('uploads/b.xls'); fin.dropFailed('disari.txt'); fin.dropFailed(undefined);
+assert('okunamayan ekstrenin kopyası silinir, uploads dışına dokunulmaz', !fs.existsSync(path.join(WS, 'uploads', 'b.xls')) && fs.existsSync(path.join(WS, 'disari.txt')));
 
 console.log(`\n${pass} geçti, ${fail} başarısız`);
 if (fail) process.exit(1);

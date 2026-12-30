@@ -153,6 +153,8 @@ export function importStatement({ path: rel = null, type = 'card', rows = null, 
   // Asistana yalnız özet döner; satırlar ve açıklamalar geri verilmez
   return { added: fresh.length, expenses: n('expense'), refunds: n('refund'), income: n('income'), transfers: n('transfer'), duplicates: items.length - fresh.length, skipped, from: dates[0], to: dates.at(-1), spendingTotal: Math.round(fresh.reduce((a, i) => a + net(i), 0) * 100) / 100, mismatch: diff, status: 'Onay bekliyor: kullanıcı Finansal Durum sekmesinde kontrol edip onaylayacak' };
 }
+/** Okunamayan ekstrenin kopyası diskte kalmasın (yalnız arayüzden yükleme; asistan aynı dosyayı kendisi okuyabilir). */
+export function dropFailed(rel) { try { dropUpload(uploadPath(rel)); } catch { /* geçersiz yol */ } }
 function dropUpload(file) { if (file) try { fs.unlinkSync(file); } catch { /* zaten yok */ } }
 const batchFile = (id) => { const b = db.prepare('SELECT file FROM fin_batches WHERE id = ?').get(id); if (!b) throw new Error('Kayıt bulunamadı'); try { return b.file ? uploadPath(b.file) : null; } catch { return null; } };
 /** Onay: satırlar bütçelere girer, yüklenen dosyanın kopyası silinir. */
