@@ -65,7 +65,7 @@ export async function list() {
   for (const r of rows) if (r.status === 'open' && market.isBist(r.symbol)) news.set(r.id, await history(r).then((x) => kapNews(r, x)).catch(() => null));
   const items = rows.map((r) => {
     const price = r.status === 'open' ? q[r.symbol]?.price ?? null : r.closed_price;
-    return { ...r, currency: market.currencyOf(r.symbol), price, changePct: price > 0 && r.entry_price > 0 ? (price / r.entry_price - 1) * 100 : null, flags: flags(r, price), kapError: news.get(r.id) === null, news: (news.get(r.id) || []).map((i) => ({ id: i.id, date: i.date, subject: i.subject, summary: i.summary })) };
+    return { ...r, currency: market.currencyOf(r.symbol), price, priceTime: r.status === 'open' ? q[r.symbol]?.time ?? null : null, changePct: price > 0 && r.entry_price > 0 ? (price / r.entry_price - 1) * 100 : null, flags: flags(r, price), kapError: news.get(r.id) === null, news: (news.get(r.id) || []).map((i) => ({ id: i.id, date: i.date, subject: i.subject, summary: i.summary })) };
   });
   const closed = rows.filter((r) => r.status === 'closed');
   return { items, stats: { closed: closed.length, ...Object.fromEntries(RESULTS.map((k) => [k, closed.filter((r) => r.result === k).length])) } };

@@ -37,7 +37,7 @@ export async function overview() {
   const list = trades(), r = replay(a.cash, list, await eventsFor(list)), syms = r.positions.map((p) => p.symbol), bench = JSON.parse(a.bench || '{}');
   const fxs = [...new Set(syms.map(market.currencyOf).filter((c) => c !== 'TRY'))].map((c) => `${c}TRY`);
   const q = await market.getQuotes([...syms, ...fxs, ...Object.keys(bench)]).catch(() => ({}));
-  const px = Object.fromEntries(syms.filter((s) => q[s]).map((s) => { const c = market.currencyOf(s); return [s, { price: q[s].price, name: q[s].name, currency: c, fx: c === 'TRY' ? 1 : q[`${c}TRY`]?.price }]; }));
+  const px = Object.fromEntries(syms.filter((s) => q[s]).map((s) => { const c = market.currencyOf(s); return [s, { price: q[s].price, time: q[s].time || null, name: q[s].name, currency: c, fx: c === 'TRY' ? 1 : q[`${c}TRY`]?.price }]; }));
   return {
     account: { started: a.started, commission: a.commission }, ...valuePaper(a.cash, r, px),
     bench: Object.entries(bench).filter(([k]) => q[k]?.price > 0).map(([k, p]) => ({ key: k, label: BENCH[k], pct: (q[k].price / p - 1) * 100 })),

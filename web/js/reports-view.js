@@ -23,7 +23,7 @@ root.innerHTML = `<div class="reports"><div style="padding:8px 8px 0">${spkTop()
     </div>
     <div id="consBox" hidden>
       <div style="padding:8px;display:flex;flex-direction:column;gap:6px">
-        <div class="row" style="gap:6px;flex-wrap:nowrap"><input id="cSym" placeholder="${t('Sembol (boşsa fırsat listesi)')}" style="flex:1;min-width:0" aria-label="${t('Sembol')}"><button class="ghost xs" id="cGo">${t('Getir')}</button></div>
+        <div class="row" style="gap:6px;flex-wrap:nowrap"><input id="cSym" placeholder="${t('Sembol (boşsa en çok konuşulanlar)')}" style="flex:1;min-width:0" aria-label="${t('Sembol')}"><button class="ghost xs" id="cGo">${t('Getir')}</button></div>
       </div>
       <div id="consList"></div>
     </div>
@@ -218,7 +218,7 @@ function drawFeed() {
 
 // ── Konsensüs ─────────────────────────────
 // Kurumların hedef fiyat/tavsiye tablosu. Sembol girilmezse sunucu en çok
-// konuşulan 20 sembolün fırsat listesini döner.
+// konuşulan 20 sembolü döner.
 let consSort = 'date', consDir = -1, consData = null;
 const RATE_PILL = { AL: 'up', ALDIR: 'up', TUT: '', SAT: 'down' };
 // Kurum görüşü etiketi: AL/SAT yerine hedefe göre artır/azalt dili.
@@ -262,7 +262,7 @@ function drawConsensus() {
 }
 
 function consListHtml(list) {
-  return `<div class="dim" style="font-size:11px;padding:8px 8px 0">${t('En çok konuşulan semboller (fırsat listesi). Sembol yazınca kurum tablosu açılır.')}</div>
+  return `<div class="dim" style="font-size:11px;padding:8px 8px 0">${t('En çok konuşulan semboller. Sembol yazınca kurum tablosu açılır.')}</div>
     <div class="table-wrap"><table class="t cons-t"><thead><tr><th>${t('Sembol')}</th>${th('brokers', t('Kurum'), 'r')}${th('median', t('Medyan hedef'), 'r')}${th('upside', t('Potansiyel'), 'r')}</tr></thead><tbody>
     ${list.map((x) => `<tr class="click" data-s="${esc(x.symbol)}"><td class="mono"><b>${esc(x.symbol)}</b></td><td class="r">${x.brokers}</td><td class="r">${price(x.median)}</td><td class="r ${x.upside > 0 ? 'up' : x.upside < 0 ? 'down' : ''}">${pct(x.upside)}</td></tr>`).join('')}
     </tbody></table></div>`;
@@ -282,7 +282,7 @@ function bindCons() {
 let consTok = 0;
 async function loadConsensus() {
   const sym = $('#cSym').value.trim().toUpperCase();
-  // Fırsat listesindeki sıralama anahtarı kurum tablosunda geçersiz; mod değişince sıfırla
+  // Sembol listesindeki sıralama anahtarı kurum tablosunda geçersiz; mod değişince sıfırla
   if (consSort === 'brokers' || consSort === 'median') { consSort = 'date'; consDir = -1; }
   const tok = ++consTok;
   $('#consList').innerHTML = '<div class="skeleton" style="height:140px;margin:8px"></div>';

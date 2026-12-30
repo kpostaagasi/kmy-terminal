@@ -1,7 +1,7 @@
 // PORTFÖY görünümü: özet, varlıklar, pozisyonlar & nakit, işlemler, dağılım, temettü, risk, içe aktarma, ayarlar
 import { state, on, emit, api, $, $$, h, esc, num, price, pct, cls, money, dateTR, today, toast, modal, confirmBox, selectSymbol, askAgent, localGet, localSet, css, debounce, timeTR } from './core.js';
 import { baseOptions, makeChart, doughnut, palette } from './charts.js';
-import { spkTop, taxNote } from './notes.js';
+import { spkTop, stampAt, taxNote } from './notes.js';
 import { t, tx, lang, locale } from './i18n.js';
 import { renderRebalance } from './rebalance-view.js';
 import { lookthroughHtml } from './fund-view.js';
@@ -25,7 +25,7 @@ const keyLabel = (k) => tx(k);
 const trItems = (items) => (items || []).map((x) => ({ ...x, key: keyLabel(x.key) }));
 
 root.innerHTML = `<div class="subtabs" role="tablist">${TABS.map(([k, l]) => `<button role="tab" data-t="${k}">${l}</button>`).join('')}
-  <span style="flex:1"></span><button class="btn" id="pfAdd" style="margin:5px 0">${t('＋ Yeni işlem')}</button></div><div class="pad pf-note" id="pfNote">${spkTop()}</div><div class="pad" id="pfBody"></div><div class="pad pf-note" id="pfTax" hidden>${taxNote()}</div>`;
+  <span style="flex:1"></span><button class="btn" id="pfAdd" style="margin:5px 0">${t('＋ Yeni işlem')}</button></div><div class="pad pf-note" id="pfNote">${spkTop()}<div class="stamp" id="pfStamp"></div></div><div class="pad" id="pfBody"></div><div class="pad pf-note" id="pfTax" hidden>${taxNote()}</div>`;
 // Yalnız kayıt ve ayar olan sekmelerde yatırım uyarısı, vergi rakamı olmayan sekmelerde vergi uyarısı gösterilmez
 const NO_SPK = ['islemler', 'aktar', 'ayarlar'], TAX_TABS = ['varliklar', 'islemler', 'temettu', 'dengeleme', 'risk', 'sanal', 'aktar', 'ayarlar'];
 $('.subtabs', root).addEventListener('click', (e) => { const b = e.target.closest('[data-t]'); if (b) { tab = b.dataset.t; localSet('pfTab', tab); emit('pf:tab', tab); render(); } });
@@ -33,6 +33,22 @@ $('#pfAdd').onclick = () => openTxModal();
 const body = $('#pfBody');
 body.addEventListener('click', (e) => { const au = e.target.closest('[data-audit]'); if (au) { onAuditClick(au.dataset.audit); return; } if (tab === 'varliklar') onHoldingClick(e); });
 
+// Fiyatların tarihi: tür başına en eski fiyat yazılır; piyasa fiyatı olmayan varlık ayrıca belirtilir
+function stampHtml() {
+  const hs = data?.holdings?.filter((h) => h.value) || [];
+  if (!hs.length) return '';
+  const old = {}, last = [], manual = [];
+  for (const h of hs) {
+    const at = h.priceTime ? new Date(h.priceTime).getTime() : NaN;
+    if (h.priceSource === 'son işlem') last.push(h.symbol);
+    else if (h.priceSource === 'manuel') manual.push(`${h.symbol} (${dateTR(h.priceTime)})`);
+    else if (Number.isFinite(at)) { const k = h.asset_type === 'fund' ? 'fund' : 'other'; old[k] = Math.min(old[k] ?? Infinity, at); }
+  }
+  return [
+    old.other && t('Fiyatlar: {d} itibarıyla ya da daha yeni', { d: stampAt(old.other) }), old.fund && t('fon fiyatları: TEFAS, {d}', { d: dateTR(old.fund) }),
+    manual.length && t('elle girilen: {s}', { s: esc(manual.join(', ')) }), last.length && `<b>${t('piyasa fiyatı yok, son işlem fiyatı kullanıldı: {s}', { s: esc(last.join(', ')) })}</b>`,
+  ].filter(Boolean).join(' · ');
+}
 async function load() {
   try { data = await api('/portfolio'); } catch (e) { data = null; toast(tx(e.message), 'err'); }
   render();
@@ -43,6 +59,7 @@ const goTab = (k) => { tab = k; localSet('pfTab', tab); emit('pf:tab', tab); ren
 function render() {
   if (!TABS.some(([k]) => k === tab)) tab = 'ozet'; // kaldırılmış sekme adı saklı kalmış olabilir
   $$('.subtabs [data-t]', root).forEach((b) => b.classList.toggle('active', b.dataset.t === tab));
+  $('#pfStamp').innerHTML = stampHtml();
   $('#pfNote').hidden = NO_SPK.includes(tab); $('#pfTax').hidden = !TAX_TABS.includes(tab);
   const scroll = root.scrollTop;
   const fn = { ozet: renderSummary, varliklar: renderHoldings, pozisyonlar: renderPositions, islemler: renderTx, dagilim: renderDist, temettu: renderDiv, dengeleme: () => renderRebalance(body, () => tab === 'dengeleme'), risk: renderRisk, tez: () => renderThesis(body, () => tab === 'tez'), sanal: () => renderPaper(body, () => tab === 'sanal'), aktar: renderImport, ayarlar: renderSettings }[tab];
@@ -126,7 +143,7 @@ function renderSummary() {
   </div>
   <div class="grid g4" style="margin-top:12px">
     <div class="card"><h3>${t('En büyük pozisyonlar')}</h3>${miniTable(data.holdings.slice(0, 6), (x) => `<td class="mono"><b>${esc(x.symbol)}</b></td><td class="r num">${money(x.value)}</td><td class="r num">${num(x.weight, 1)}%</td>`)}</div>
-    <div class="card"><h3>${t('Günün en iyileri ve en kötüleri')}</h3>${miniTable([...data.holdings].filter((x) => x.changePct != null).sort((a, b) => b.changePct - a.changePct).filter((_, i, a) => i < 3 || i >= a.length - 3), (x) => `<td class="mono"><b>${esc(x.symbol)}</b></td><td class="r num ${cls(x.changePct)}">${pct(x.changePct)}</td><td class="r num ${cls(x.dayChange)}">${money(x.dayChange)}</td>`)}</div>
+    <div class="card"><h3>${t('Günün en çok artan ve azalanları')}</h3>${miniTable([...data.holdings].filter((x) => x.changePct != null).sort((a, b) => b.changePct - a.changePct).filter((_, i, a) => i < 3 || i >= a.length - 3), (x) => `<td class="mono"><b>${esc(x.symbol)}</b></td><td class="r num ${cls(x.changePct)}">${pct(x.changePct)}</td><td class="r num ${cls(x.dayChange)}">${money(x.dayChange)}</td>`)}</div>
     <div class="card"><h3>${t('K/Z sıralaması')}</h3>${miniTable([...data.holdings].filter((x) => x.pnl != null).sort((a, b) => b.pnl - a.pnl).filter((_, i, a) => i < 3 || i >= a.length - 3), (x) => `<td class="mono"><b>${esc(x.symbol)}</b></td><td class="r num ${cls(x.pnl)}">${money(x.pnl)}</td><td class="r num ${cls(x.pnlPct)}">${pct(x.pnlPct)}</td>`)}</div>
     <div class="card"><h3 title="${esc(t('Açık pozisyonların toplam K/Z içindeki payı (açık + gerçekleşen + temettü). Kapanmış pozisyonlar listede görünmez ama toplama dahildir.'))}">${t('K/Z katkısı')}</h3>${contributionTable(tot)}</div>
   </div>

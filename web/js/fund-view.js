@@ -45,7 +45,7 @@ export function compareHtml({ funds, missing }) {
     ${row(t('Fon büyüklüğü'), (f) => (f.flow ? `${compact(f.flow.size)} ₺` : '—'))}${row(t('Net para girişi (4 hafta)'), (f) => (f.flow ? `<span class="${cls(f.flow.net)}">${pct(f.flow.pct, 1)}</span>` : '—'))}${row(t('Yatırımcı sayısı'), (f) => (f.flow?.investors != null ? num(f.flow.investors, 0) : '—'))}
     </tbody><tfoot><tr><td colspan="${funds.length + 1}" style="white-space:normal">
       ${funds.length > 1 ? `<button class="btn sec" data-fund-ask="${esc(funds.map((f) => f.code).join(','))}">${t('Ortak hisseleri asistana sor')}</button>` : `<span class="dim">${t('Karşılaştırmak için yukarıdan fon kodu ekle (en fazla 5).')}</span>`}
-      <div class="dim" style="font-size:11px;margin-top:6px">${t('Kaynak: TEFAS. Geçmiş getiri geleceği göstermez.')}${missing.length ? ` ${t('Verisi alınamayan: {s}', { s: esc(missing.join(', ')) })}` : ''}</div></td></tr></tfoot>`;
+      <div class="dim" style="font-size:11px;margin-top:6px">${t('Kaynak: TEFAS, {d}. Geçmiş getiri geleceği göstermez.', { d: dateTR(funds.map((f) => f.date).sort()[0]) })}${missing.length ? ` ${t('Verisi alınamayan: {s}', { s: esc(missing.join(', ')) })}` : ''}</div></td></tr></tfoot>`;
 }
 
 /** Portföy › Dağılım: fonların içi dahil tablo ve fon kartları. Fon yoksa boş döner. */

@@ -46,6 +46,7 @@ description: Analizleri Raporlar paneline okunaklı HTML rapor olarak kaydetme �
 Harici kütüphane yok; basit grafikleri satır içi SVG ile çiz (çizgi için `<polyline>`, çubuk için `<rect>`). Eksen etiketlerini ve birimi yaz. `viewBox` kullan, sabit genişlik verme.
 
 ## Kurallar
-- Her tabloda veri kaynağı ve tarih.
+- Her tabloda veri kaynağı ve tarih; fiyatlarda saat de. Tahmin ve hedef içeren raporda "Varsayımlar" tablosu bulunur.
+- Getiri vaadi ve abartı yok ("garanti", "kesin yükselir", "en iyi hisse"); `save_report` böyle raporu reddeder.
 - Sayılar Türkçe biçimde (1.234,56), yüzdeler işaretli (+3,2%).
 - Rapor başlığı kısa ve sembol içersin; `symbols` alanını doldur.

@@ -277,8 +277,8 @@ const EN = {
   'Hacim patlaması (>2× ort.)': 'Volume spike (>2× avg.)',
   'SMA200 yukarı kırılım': 'SMA200 breakout',
   'SMA200 aşağı kırılım': 'SMA200 breakdown',
-  'MACD al kesişimi': 'MACD bullish crossover',
-  'MACD sat kesişimi': 'MACD bearish crossover',
+  'MACD yukarı kesişim': 'MACD bullish crossover',
+  'MACD aşağı kesişim': 'MACD bearish crossover',
 
   // ── Teknik özet sinyalleri (server/indicators.js technicalSummary) ──
   'Yeterli veri yok': 'Not enough data',

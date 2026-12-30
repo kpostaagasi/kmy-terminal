@@ -1,6 +1,7 @@
 // AGENT CHAT: Claude / Codex oturumları, akışlı yanıt, katlanan araç grupları, KOMİTE (alt ajan) kartları,
 // izin ve soru kartları, dosya ekleri, eğik çizgi komutları, maliyet / tur / bağlam göstergesi
 import { CHAT_NOTE, TAX_RE, taxNote } from './notes.js';
+import { findClaims } from './uyum.js';
 import { state, on, emit, api, wsCall, $, $$, h, esc, md, num, ago, dateTR, toast, modal, confirmBox, localGet, localSet, sqlDate, timeTR, today, selectSymbol } from './core.js';
 import { chatPermMode, selectChatPerm } from './chat-perm.js';
 import { t, tx, lang } from './i18n.js';
@@ -510,7 +511,9 @@ export const NOT_ADVICE_RE = /hedef fiyat|fiyat hedefi|target price|price target
 export function needsDisclaimer(text) { return NOT_ADVICE_RE.test(text || '') && !/yatırım tavsiyesi değildir|not investment advice/i.test(text || ''); }
 function finalizeAssistant(el, text) {
   $('.md', el).innerHTML = md(text);
-  $$('.not-advice, .tax-note', el).forEach((x) => x.remove());
+  $$('.not-advice, .tax-note, .claim-note', el).forEach((x) => x.remove());
+  const claims = findClaims(text);
+  if (claims.length) $('.md', el).after(h(`<div class="claim-note" role="note">⚠ ${t('Bu yanıtta kesinlik bildiren ifade var: {s}. Hiçbir getiri garanti değildir.', { s: `“${esc(claims.slice(0, 3).join('”, “'))}”` })}</div>`));
   if (TAX_RE.test(text || '')) $('.md', el).after(h(taxNote()));
   if (needsDisclaimer(text)) $('.md', el).after(h(`<div class="not-advice muted">⚠️ ${t('Bu bir yatırım tavsiyesi değildir.')}</div>`));
   el.dataset.raw = text;

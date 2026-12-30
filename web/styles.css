@@ -727,3 +727,5 @@ html.native-mac :is(.topbar, .tickerbar, .statusbar, .panel-bar, .panel-head, .r
 .kt-body > .spk-note { margin-bottom: 8px; }
 .chat-note { margin: 8px 12px 0; font-size: var(--chat-font); max-height: 45%; overflow: auto; flex-shrink: 0; } .chat-note:not([open]) { padding: 4px 10px; } .chat-note summary { cursor: pointer; }
 .tax-note { font-size: 12px; color: var(--text-2); margin-top: 6px; line-height: 1.45; }
+.stamp { color: var(--text-2); font-size: 12px; margin-top: 6px; line-height: 1.45; } .stamp b { color: var(--accent); }
+.claim-note { font-size: 12.5px; margin-top: 6px; color: var(--accent); }

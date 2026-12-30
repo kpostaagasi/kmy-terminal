@@ -38,7 +38,7 @@ export function replay(start, trades, events = {}) {
 export function valuePaper(start, r, px) {
   const rows = r.positions.map((p) => {
     const q = px[p.symbol], ok = q?.price > 0 && q.fx > 0, value = ok ? p.qty * q.price * q.fx : p.cost;
-    return { ...p, name: q?.name || null, price: ok ? q.price : null, currency: q?.currency || 'TRY', value, pnl: value - p.cost, pnlPct: p.cost ? (value / p.cost - 1) * 100 : null, priced: ok };
+    return { ...p, name: q?.name || null, price: ok ? q.price : null, priceTime: ok ? q.time ?? null : null, currency: q?.currency || 'TRY', value, pnl: value - p.cost, pnlPct: p.cost ? (value / p.cost - 1) * 100 : null, priced: ok };
   }).sort((a, b) => b.value - a.value);
   const total = r.cash + rows.reduce((a, x) => a + x.value, 0);
   return { start, cash: r.cash, realized: r.realized, dividends: r.dividends, fees: r.fees, total, pnl: total - start, pnlPct: (total / start - 1) * 100, positions: rows.map((x) => ({ ...x, weightPct: (x.value / total) * 100 })) };

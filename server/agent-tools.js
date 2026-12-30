@@ -19,7 +19,8 @@ import { fundXray, isFundCode } from './funds.js';
 import * as finance from './finans-db.js';
 import { CATEGORIES } from './ekstre.js';
 import crypto from 'node:crypto';
-import { db } from './db.js';
+import { db, getSettings } from './db.js';
+import { prepareReport } from './rapor-uyum.js';
 import { readToken } from './gateway.js';
 
 const r2 = (x) => (typeof x === 'number' ? Math.round(x * 100) / 100 : x);
@@ -257,9 +258,9 @@ export function toolSpecs(notify = () => {}) {
     },
     {
       name: 'save_report', readOnly: false,
-      description: 'Analiz raporunu Raporlar paneline kaydeder. format "html" (tercih edilen; <html> olmadan gövde içeriği verilirse terminalin rapor stili uygulanır; tam belge de verilebilir) veya "md". Grafikler için satır içi SVG kullanılabilir.',
+      description: 'Analiz raporunu Raporlar paneline kaydeder. Yasal uyarı ve hazırlanma zamanı eksikse kmy ekler; getiri vaadi ("garanti kazanç", "kesin yükselir") içeren rapor reddedilir. format "html" (tercih edilen; <html> olmadan gövde içeriği verilirse terminalin rapor stili uygulanır; tam belge de verilebilir) veya "md". Grafikler için satır içi SVG kullanılabilir.',
       schema: { title: z.string(), content: z.string(), format: z.enum(['html', 'md']).optional().describe('varsayılan html'), symbols: z.array(z.string()).optional() },
-      handler: async (a) => { const r = store.saveReport({ format: 'html', symbols: [], ...a }); notify('reports.changed', r); return { saved: r.name, message: 'Rapor Raporlar paneline eklendi.' }; },
+      handler: async (a) => { const r = store.saveReport(prepareReport({ format: 'html', symbols: [], ...a }, { lang: getSettings().language === 'en' ? 'en' : 'tr' })); notify('reports.changed', r); return { saved: r.name, message: 'Rapor Raporlar paneline eklendi.' }; },
     },
   ];
 }

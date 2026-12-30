@@ -1,6 +1,6 @@
 // kmy terminal sekmesi: ana ekran, sembol sayfaları (özet · finans · skor · değer · karşılaştırma),
 // piyasa sayfaları (tarayıcı · sektör haritası · piyasa özeti) ve alttaki komut satırı
-import { spkTop } from './notes.js';
+import { spkTop, stampAt } from './notes.js';
 import { xrayHtml, compareHtml } from './fund-view.js';
 import { state, on, emit, api, $, $$, h, esc, md, num, price, pct, cls, compact, dateTR, css, toast, modal, selectSymbol, askAgent, localGet, localSet, timeTR, sqlDate, srcTag, debounce, confirmBox, openPdfViewer, today } from './core.js';
 import { baseOptions, makeChart, palette } from './charts.js';
@@ -186,6 +186,7 @@ root.innerHTML = `
 
   <section class="kt-page" data-page="comp" hidden>
     <div class="kt-pagehead"><b id="compSym"></b><span>${t('KARŞILAŞTIRMA')}</span><span class="dim" id="compNote"></span></div>
+    <div id="compStamp"></div>
     ${panel(`<span id="compTitle">${t('Sektör emsalleri')}</span>`, '<div class="table-wrap"><table class="t kt-table" id="compTable"></table></div>', {
       extra: `<form class="kt-inline" id="compForm" autocomplete="off"><input id="compAdd" placeholder="${t('SEMBOL EKLE: PGSUS, TAVHL')}" spellcheck="false"><button class="ghost">${t('EKLE')}</button><button type="button" class="ghost" id="compClear" hidden>${t('EKLENENLERİ TEMİZLE')}</button></form>` })}
     ${panel(`${t('Göreli performans')} ${sub(t('1 yıl · başlangıç = 100'))}`, '<div class="chart-box kt-comp-chart"><canvas id="compChart"></canvas></div><div class="kt-note" id="compChartNote"></div>')}
@@ -1168,6 +1169,14 @@ function fmtUnit(v, unit) {
   return num(v, v >= 100 ? 0 : 1);
 }
 const medLabel = (m) => (m.src === 'bist' ? 'BIST 100' : t('sektör'));
+// Analiz sayfalarının tarih ve kaynak satırı: fiyatın saati, temel verilerin alındığı gün
+const stampLine = (s, fund) => {
+  const q = state.quotes[s];
+  return `<div class="stamp">${[
+    q?.time ? t('Fiyat: {d} · {src}', { d: stampAt(q.time), src: `${esc(tx(q.source || '').replace(/\s*\(.*\)$/, ''))}${q.delayed ? ` (${t('~15 dk gecikmeli')})` : ''}` }) : t('Fiyat: önceki kapanış, İş Yatırım'),
+    fund?.asOf && t('temel veriler: İş Yatırım, {d} tarihinde alındı', { d: dateTR(fund.asOf) }),
+  ].filter(Boolean).join(' · ')}</div>`;
+};
 const pageHead = (s, title, note = '') => `<div class="kt-pagehead"><b>${esc(s)}</b><span>${title}</span><span class="dim">${note}</span></div>`;
 
 // ── 3) SKOR ───────────────────────────────────────
@@ -1208,7 +1217,7 @@ function scoreHtml(s, sc, ctx, fin) {
     M.ttmPrev ? t('önceki S12A: {a} – {b}', { a: qLabel(M.ttmPrev[0]), b: qLabel(M.ttmPrev[1]) }) : '',
     t('bilanço: {a} ve {b}', { a: cumLabel(M.B0.period), b: M.B4 ? cumLabel(M.B4.period) : '—' }),
   ].filter(Boolean).join(' · ') : t('Mali tablolar alınamadı; yalnızca piyasa verileriyle hesaplandı.');
-  return `${pageHead(s, t('SKOR'), esc(note))}
+  return `${pageHead(s, t('SKOR'), esc(note))}${stampLine(s, fund)}
     <div class="kt-score-top">${overall}${bars}${pio}</div>
     <div class="kt-grid kt-g3">${tables}</div>
     <div class="kt-note">${esc(per)} · ${t('Değerleme medyanları: sektörde en az 3 geçerli değer yoksa BIST 100. Veri yoksa metrik ortalamaya katılmaz.')} ${fin?.source ? `· ${esc(tx(fin.source))}` : ''}</div>`;
@@ -1266,14 +1275,14 @@ function valueHtml(s, V, ctx, fin) {
   const mDetail = `<div class="table-wrap"><table class="t kt-mt"><thead><tr><th>${t('Yöntem')}</th><th>${t('Hesap')}</th><th class="r">${t('Adil değer')}</th><th class="r">${t('Fiyata göre')}</th></tr></thead><tbody>
     ${V.methods.map((m) => `<tr><td>${m.label}</td><td class="kt-wrap dim">${esc(formula[m.key](m))}${m.why && !(m.v > 0) ? ` <small class="down">· ${esc(m.why)}</small>` : ''}</td><td class="r num"><b>${isNum(m.v) && m.v > 0 ? price(m.v) : '—'}</b></td><td class="r num ${cls(up(m.v))}">${isNum(m.v) && m.v > 0 ? pct(up(m.v), 1) : '—'}</td></tr>`).join('')}</tbody></table></div>`;
   const note = [sectorName(fund.sector), t('{n} sektör şirketi', { n: secMed.n }), fund.period ? t('İş Yatırım · son dönem {p}', { p: fund.period }) : ''].filter(Boolean).join(' · ');
-  return `${pageHead(s, t('DEĞER'), esc(note))}
+  return `${pageHead(s, t('DEĞER'), esc(note))}${stampLine(s, fund)}
     <div class="kt-grid kt-g2 kt-val-top">
       ${panel(t('Çarpanlar'), mTable)}
       ${panel(t('Özet'), sumBox)}
     </div>
     ${panel(`${t('Adil değer aralığı')} ${sub(t('dikey çizgi: güncel fiyat'))}`, `<div class="kt-fv">${fvRows}${band}${axis}</div>`)}
     ${panel(t('Yöntem ayrıntısı'), mDetail)}
-    <div class="kt-note">${t('Mali tablo tutarları TL’dir; S12A son dört çeyreğin toplamıdır. FD/FAVÖK yönteminde azınlık payları ve iştirakler dikkate alınmaz. Graham sayısı enflasyonlu ortamda yüksek çıkabilir.')} ${fin?.source ? `· ${esc(tx(fin.source))}` : ''}</div>`;
+    <div class="kt-note">${t('Adil değerler tahmindir: şirketin emsalleriyle aynı çarpandan işlem göreceği varsayılır; gerçekleşmeyebilir.')} ${t('Mali tablo tutarları TL’dir; S12A son dört çeyreğin toplamıdır. FD/FAVÖK yönteminde azınlık payları ve iştirakler dikkate alınmaz. Graham sayısı enflasyonlu ortamda yüksek çıkabilir.')} ${fin?.source ? `· ${esc(tx(fin.source))}` : ''}</div>`;
 }
 
 // ── 5) KARŞ ───────────────────────────────────────
@@ -1292,7 +1301,7 @@ async function renderComp() {
   const tok = symToken;
   const fresh = () => tok === symToken;
   $('#compSym').textContent = s;
-  $('#compNote').textContent = '';
+  $('#compNote').textContent = ''; $('#compStamp').innerHTML = '';
   $('#compClear').hidden = !compExtra.length;
   $('#compTable').innerHTML = `<tbody><tr><td>${SKEL}</td></tr></tbody>`;
   try {
@@ -1315,6 +1324,7 @@ async function renderComp() {
     if (!fresh()) return;
     compRows = [...peers, ...extras];
     $('#compNote').textContent = [sectorName(ctx.fund.sector), t('{n} sektör şirketi', { n: ctx.secItems.length }), t('ilk 12 · piyasa değerine göre')].join(' · ');
+    $('#compStamp').innerHTML = `<div class="stamp">${ctx.fund.asOf ? t('Fiyat ve çarpanlar: İş Yatırım, {d} tarihinde alındı (önceki kapanış)', { d: dateTR(ctx.fund.asOf) }) : t('Fiyat ve çarpanlar: İş Yatırım (önceki kapanış)')}</div>`;
     drawCompTable();
     const others = [...extras, ...peers.filter((x) => x.code !== s)].map((x) => x.code);
     drawCompChart(s, [...new Set(others)].slice(0, 4), fresh);

@@ -13,8 +13,8 @@ export const SIGNALS = {
   vol: { label: 'Hacim patlaması (>2× ort.)', dir: 'neutral' },
   sma200_up: { label: 'SMA200 yukarı kırılım', dir: 'up' },
   sma200_dn: { label: 'SMA200 aşağı kırılım', dir: 'down' },
-  macd_up: { label: 'MACD al kesişimi', dir: 'up' },
-  macd_dn: { label: 'MACD sat kesişimi', dir: 'down' },
+  macd_up: { label: 'MACD yukarı kesişim', dir: 'up' },
+  macd_dn: { label: 'MACD aşağı kesişim', dir: 'down' },
 };
 
 const crossedUp = (a, b, i) => a[i] != null && b[i] != null && a[i - 1] != null && b[i - 1] != null && a[i] > b[i] && a[i - 1] <= b[i - 1];
