@@ -10,7 +10,8 @@ const TESTS = [
 ];
 for (const tst of TESTS) {
   const [file, tmp] = Array.isArray(tst) ? tst : [tst, false];
-  const env = { ...process.env };
+  // macOS'ta paths.js depodaki workspace/ klasörünü uygulama dizinine taşır; testler bunu yapmasın, kullanıcının klasörüne dokunmasın
+  const env = { ...process.env, BORSA_WORKSPACE_DIR: path.resolve('workspace') };
   if (tmp) env.BORSA_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'kmy-test-'));
   const r = spawnSync(process.execPath, [path.join('test', file)], { stdio: 'inherit', env });
   if (r.status !== 0) { console.error(`✗ ${file} (çıkış ${r.status})`); process.exit(r.status || 1); }

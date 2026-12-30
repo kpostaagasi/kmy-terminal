@@ -51,6 +51,9 @@
 - Portföy › Yurt dışı vergi: yurt dışı hisse satışlarının vergiye esas kazancı; alış eşleştirmesi, TCMB döviz alış kuru, Yİ-ÜFE maliyet artırımı, yıllık net ve mali müşavir için tablo. Ödenecek vergi hesaplanmaz.
 - Aynı sekmede beyan özeti, yurt dışı temettünün beyan sınırına göre durumu (2025: 18.000 TL, 2026: 22.000 TL) ve yıl sonu görünümü. Kasım–Mart arasında Özet'te hatırlatma.
 
+### Düzeltilen (testler)
+- macOS'ta `npm test`, depodaki `workspace/` klasörünü kullanıcının uygulama dizinine taşıyordu.
+
 ### Düzeltilen (portföy özeti)
 - Yedek geri yüklenince portföy 10 saniye kadar eski hâliyle görünüyordu.
 - İşlemler peş peşe eklenince ekran birkaç saniye eski özeti gösterebiliyordu.
