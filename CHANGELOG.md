@@ -59,6 +59,7 @@
 
 ### Eklenen (Tez Kartı: fon haberleri)
 - Fon için yazılan Tez Kartı da KAP'ı izler: izahname, içtüzük, strateji, ücret değişikliği, yatırımcı duyurusu, tasfiye ve birleşmede uyarır; rutin raporlarda uyarmaz.
+- Altın kartı: fiyat bir haftada %5 ve üzeri oynarsa, Fed faizi ya da ABD enflasyonu beklentiden sapınca uyarır.
 
 ### Eklenen (Makro beklentileri)
 - Makro: Beklenti sütunu ve açıklanan rakamın beklentiden sapması. Kaynaklar resmî ve anahtarsız: TCMB Piyasa Katılımcıları Anketi, Cleveland Fed, Philadelphia Fed, New York Fed. Yapay zekâ kullanılmaz.

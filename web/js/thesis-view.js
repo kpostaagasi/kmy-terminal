@@ -1,10 +1,15 @@
 // Portföy › Tez Kartı: neden aldım, ne olursa fikrim değişir, sonunda ne oldu? Not tutar ve hatırlatır; kural koymaz (/api/theses).
-import { api, on, emit, $, $$, esc, price, pct, cls, dateTR, toast, modal, confirmBox, selectSymbol } from './core.js';
+import { api, on, emit, $, $$, esc, num, price, pct, cls, dateTR, toast, modal, confirmBox, selectSymbol } from './core.js';
 import { t, tx } from './i18n.js';
 import { parseTr } from './trnum.js';
 import { notify } from './chat.js';
 
 const RESULT = { dogru: t('Doğru çıktı'), kismen: t('Kısmen doğru'), yanlis: t('Yanlış çıktı') };
+const IND = { us_rate: t('Fed politika faizi'), us_cpi: t('ABD enflasyonu (CPI, yıllık)') };
+const rateOf = (v) => (Array.isArray(v) ? `%${num(v[0], 2)}–${num(v[1], 2)}` : pct(v, Math.abs(v * 10 - Math.round(v * 10)) < 1e-9 ? 1 : 2, false));
+/** Haber satırı: KAP bildirimi ya da altın kartındaki fiyat hareketi / beklentiden sapma. */
+const newsText = (k) => (k.kind === 'price' ? t('Fiyat bir haftada {v} değişti', { v: pct(k.pct, 1) })
+  : k.kind === 'macro' ? t('{i} beklentiden {y} çıktı: {a}, beklenti {b}', { i: IND[k.indicator], y: k.surprise > 0 ? t('yüksek') : t('düşük'), a: rateOf(k.actual), b: rateOf(k.expected) }) : k.summary || k.subject);
 let host = null, active = () => false, d = null;
 
 export async function renderThesis(body, isActive) {
@@ -18,14 +23,14 @@ on('ws:thesis.kap', (m) => {
   if (!h.length) return;
   const x = h[0];
   const body = h.length === 1
-    ? `${x.symbol}: ${x.latest.summary || x.latest.subject}${x.count > 1 ? ` (+${x.count - 1})` : ''}. ${t('Fikrin hâlâ geçerli mi?')}`
-    : t('Tez kartı olan {n} varlıkta önemli olabilecek KAP haberi var: {s}', { n: h.length, s: h.map((y) => y.symbol).join(', ') });
+    ? `${x.symbol}: ${newsText(x.latest)}${x.count > 1 ? ` (+${x.count - 1})` : ''}. ${t('Fikrin hâlâ geçerli mi?')}`
+    : t('Tez kartı olan {n} varlıkta önemli olabilecek gelişme var: {s}', { n: h.length, s: h.map((y) => y.symbol).join(', ') });
   notify(body, [{ label: t('Kartı aç'), run: () => { emit('view', 'portfolio'); emit('pf:go', 'tez'); } }], t('Tez Kartı'));
   if (host && active()) renderThesis(host, active);
 });
-const newsBlock = (x) => (x.news?.length ? `<div style="margin-top:6px"><b>⚠ ${t('{n} yeni KAP haberi bu tezi etkileyebilir. Fikrin hâlâ geçerli mi?', { n: x.news.length })}</b>
-    ${x.news.slice(0, 5).map((k) => `<div style="margin-top:4px"><button class="ghost" style="text-align:left;white-space:normal" data-kap="${k.id}"><span class="dim num">${dateTR(k.date)}</span> ${esc(k.summary || k.subject)}</button></div>`).join('')}${x.news.length > 5 ? `<div class="dim">${t('ve {n} haber daha', { n: x.news.length - 5 })}</div>` : ''}
-    <div class="row" style="margin-top:6px;flex-wrap:wrap"><button class="btn sec" data-seen="${x.id}">${t('Gördüm')}</button><button class="btn sec" data-effect="${x.id}">${t('Asistana sor: tezimi etkiler mi?')}</button></div></div>` : x.kapError ? `<div class="dim" style="font-size:11px">${t('KAP haberleri şu an kontrol edilemedi.')}</div>` : '');
+const newsBlock = (x) => (x.news?.length ? `<div style="margin-top:6px"><b>⚠ ${x.gold ? t('{n} yeni gelişme bu tezi etkileyebilir. Fikrin hâlâ geçerli mi?', { n: x.news.length }) : t('{n} yeni KAP haberi bu tezi etkileyebilir. Fikrin hâlâ geçerli mi?', { n: x.news.length })}</b>
+    ${x.news.slice(0, 5).map((k) => `<div style="margin-top:4px">${k.kind ? `<span class="dim num">${dateTR(k.date)}</span> ${esc(newsText(k))}` : `<button class="ghost" style="text-align:left;white-space:normal" data-kap="${k.id}"><span class="dim num">${dateTR(k.date)}</span> ${esc(newsText(k))}</button>`}</div>`).join('')}${x.news.length > 5 ? `<div class="dim">${t('ve {n} haber daha', { n: x.news.length - 5 })}</div>` : ''}
+    <div class="row" style="margin-top:6px;flex-wrap:wrap"><button class="btn sec" data-seen="${x.id}">${t('Gördüm')}</button><button class="btn sec" data-effect="${x.id}">${t('Asistana sor: tezimi etkiler mi?')}</button></div></div>` : x.kapError ? `<div class="dim" style="font-size:11px">${x.gold ? t('Fiyat hareketi şu an kontrol edilemedi.') : t('KAP haberleri şu an kontrol edilemedi.')}</div>` : '');
 const send = async (path, opt, m) => { try { d = await api(path, opt); m?.close(); paint(); } catch (e) { toast(tx(e.message), 'err'); } };
 const part = (l, v) => (v ? `<div style="margin-top:6px"><div class="dim" style="font-size:11px">${l}</div><div style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(v)}</div></div>` : '');
 
@@ -45,7 +50,7 @@ function paint() {
   host.innerHTML = `<div class="row" style="margin-bottom:12px;flex-wrap:wrap"><button class="btn" id="tzAdd">${t('＋ Yeni tez')}</button>${s.closed ? `<span class="dim">${t('{n} sonuçlanan tez: {a} doğru, {b} kısmen, {c} yanlış', { n: s.closed, a: s.dogru, b: s.kismen, c: s.yanlis })}</span>` : ''}</div>
     ${open.length ? `<div class="grid g2">${open.map(card).join('')}</div>` : `<div class="card empty">${t('Bir varlığı neden aldığını ya da almayı düşündüğünü yaz; sonra dönüp haklı çıkıp çıkmadığına bak. kmy kural koymaz, yalnız not tutar ve istersen hatırlatır.')}</div>`}
     ${done.length ? `<h3 style="margin:16px 0 8px">${t('Sonuçlananlar')}</h3><div class="grid g2">${done.map(card).join('')}</div>` : ''}
-    <p class="muted" style="margin-top:12px">${t('BIST hissesi kartı, KAP’ta TEZ işaretli yeni haber çıkınca; fon kartı ise izahname, strateji ya da ücret değişikliği ve yatırımcı duyurusu gibi bildirimlerde uyarır. Haberler kelimelere göre ayrılır; önemsizler karışabilir, önemli bir haber de kaçabilir.')}</p>`;
+    <p class="muted" style="margin-top:12px">${t('BIST hissesi kartı, KAP’ta TEZ işaretli yeni haber çıkınca; fon kartı ise izahname, strateji ya da ücret değişikliği ve yatırımcı duyurusu gibi bildirimlerde uyarır. Haberler kelimelere göre ayrılır; önemsizler karışabilir, önemli bir haber de kaçabilir.')} ${t('Altın kartı, fiyat bir haftada %5 ya da daha çok oynarsa ve Fed faizi ya da ABD enflasyonu beklentiden en az 0,1 puan farklı çıkarsa uyarır; fiyat hareketi gün bitince hesaplanır.')}</p>`;
   const get = (id) => d.items.find((x) => x.id === Number(id));
   $('#tzAdd').onclick = () => edit();
   for (const b of $$('[data-sym]', host)) b.onclick = () => selectSymbol(b.dataset.sym);
@@ -56,6 +61,7 @@ function paint() {
   for (const b of $$('[data-seen]', host)) b.onclick = () => send(`/theses/${b.dataset.seen}/seen`, { method: 'POST', body: { upTo: get(b.dataset.seen).news[0].id } });
   for (const b of $$('[data-effect]', host)) b.onclick = () => {
     const x = get(b.dataset.effect);
+    if (x.gold) { emit('chat:prefill', t('{s} tezim: “{i}” Fikrimi değiştirecek şey: “{b}” Şu gelişmeler bu tezi etkiler mi: {n}? Her biri için destekliyor, zayıflatıyor ya da ilgisiz de; nedenini güncel verilerle ve kaynağıyla kısaca yaz. Alım ya da satım önerme.', { s: x.symbol, i: x.idea, b: x.breaks, n: x.news.slice(0, 5).map((k) => `${dateTR(k.date)} ${newsText(k)}`).join('; ') })); return; }
     emit('chat:prefill', t('{s} tezim: “{i}” Fikrimi değiştirecek şey: “{b}” Şu KAP bildirimleri bu tezi etkiler mi (id: {ids})? İçeriklerini get_kap_detail ile oku; her biri için destekliyor, zayıflatıyor ya da ilgisiz de ve nedenini kısaca yaz. Alım ya da satım önerme.', { s: x.symbol, i: x.idea, b: x.breaks, ids: x.news.slice(0, 5).map((k) => k.id).join(', ') }));
   };
   for (const b of $$('[data-ask]', host)) b.onclick = () => {

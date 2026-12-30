@@ -90,6 +90,28 @@ assert('hisse turu fon kartına bakmaz', (await tez.checkKap(K, false)).hits.map
 assert('fon kartında haber görünür', ids((await tez.list()).items.find((i) => i.id === k3).news) === '21');
 await tez.remove(k3); await tez.remove(k4);
 
+// ── Tez Kartı ↔ altın ──
+const { goldMoves, macroNews, isGold } = await import('../server/tez-altin.js');
+const bar = (day, c) => ({ t: Date.parse(`${day}T05:00:00Z`), c });
+const seri = [['2026-11-25', 90], ['2026-12-01', 100], ['2026-12-02', 104], ['2026-12-03', 105], ['2026-12-04', 106], ['2026-12-07', 108], ['2026-12-14', 102.5], ['2026-12-15', 90]].map((x) => bar(...x));
+const mv = goldMoves(seri, '2026-12-01', '2026-12-15');
+// 105/100 = +%5 (tam sınır dahil); sonra 3 Aralık'tan ölçülür: 108/105 = +%2,9; 14 Aralık'ta 7 gün önceki 108'e göre −%5,1
+assert('altın: haftalık %5, aynı hareket bir kez, karttan öncesi sayılmaz', mv.map((x) => `${x.date}:${x.pct}`).join() === '2026-12-03:5,2026-12-14:-5.1', JSON.stringify(mv));
+assert('altın: bitmemiş gün sayılmaz; kimlik gün sonudur', goldMoves(seri, '2026-12-01', '2026-12-03').length === 0 && mv[0].id === Date.parse('2026-12-04T00:00:00+03:00') / 1000);
+const ev = (o) => ({ id: 'us_cpi', period: '2026-12', at: Date.parse('2027-01-13T13:30:00Z'), actual: 3.6, expected: { value: 3.4 }, surprise: 0.2, ...o });
+assert('altın: yalnız Fed ve ABD enflasyonu, en az 0,1 puan sapma', macroNews([ev(), ev({ id: 'us_rate' }), ev({ surprise: 0.04 }), ev({ id: 'us_nfp', surprise: 50 }), ev({ actual: null, surprise: null })]).length === 2);
+assert('altın sembolleri', isGold('GRAM') && isGold('CEYREK') && isGold('ONS') && !isGold('GUMUS') && !isGold('THYAO') && !isGold('TTE'));
+const ago = (n) => new Date(Date.now() - n * 86400_000).toLocaleDateString('sv-SE', { timeZone: 'Europe/Istanbul' });
+cachePut('hist:GRAM:1y:1d', [bar(ago(12), 100), bar(ago(8), 101), bar(ago(5), 107)]);
+cachePut('tez:altin-makro', { a: { id: Date.parse(`${ago(3)}T13:30:00Z`) / 1000, date: ago(3), kind: 'macro', indicator: 'us_cpi', actual: 3.6, expected: 3.4, surprise: 0.2 }, eski: { id: 1, date: ago(40), kind: 'macro', indicator: 'us_cpi', actual: 3, expected: 2, surprise: 1 } });
+const k5 = add('GRAM'), gold = async () => (await tez.list()).items.find((i) => i.id === k5);
+db.prepare('UPDATE theses SET created = ? WHERE id = ?').run(ago(12), k5);
+const g1 = await tez.checkGold(), g2 = await tez.checkGold(), gc = await gold();
+assert('altın kartı: fiyat ve makro, en yenisi başta, bir kez bildirilir', g1.hits.length === 1 && g1.hits[0].count === 2 && g1.hits[0].latest.kind === 'macro' && g2.hits.length === 0 && gc.gold && gc.news.map((x) => x.kind).join() === 'macro,price' && gc.news[1].pct === 7);
+await tez.markSeen(k5, gc.news[0].id);
+assert('altın kartı: “Gördüm” kapatır', (await gold()).news.length === 0);
+await tez.remove(k5);
+
 // ── Yedek ──
 const dump = Object.fromEntries(backupTables().map((t) => [t, db.prepare(`SELECT * FROM ${t}`).all()]));
 const { paper_account: _a, paper_trades: _t, theses: _h, ...old } = dump;

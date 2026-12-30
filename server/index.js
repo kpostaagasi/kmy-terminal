@@ -696,10 +696,10 @@ let lastKapTop = null, thesisCheckedAt = 0;
 let fundThesisAt = 0;
 async function pushKap() {
   if (!wss.clients.size) return;
-  // Fon bildirimleri son günler listesinde yok: fonlu kartlar yarım saatte bir kendi geçmişinden kontrol edilir
+  // Fon bildirimleri son günler listesinde yok: fonlu kartlar yarım saatte bir kendi geçmişinden kontrol edilir; altın kartları da bu sırada
   if (Date.now() - fundThesisAt > 31 * 60_000) {
     fundThesisAt = Date.now();
-    thesis.checkKap(null, true).then((f) => { if (f.hits.length) broadcast({ t: 'thesis.kap', hits: f.hits }); }).catch((e) => console.error('[tez]', e.message));
+    for (const p of [thesis.checkKap(null, true), thesis.checkGold()]) p.then((f) => { if (f.hits.length) broadcast({ t: 'thesis.kap', hits: f.hits }); }).catch((e) => console.error('[tez]', e.message));
   }
   const r = await kap.recent(3).catch(() => null);
   const top = r?.items?.[0]?.id;

@@ -981,7 +981,6 @@ export default {
   'Sonucu seç': 'Choose the outcome',
   // ── Tez Kartı ↔ KAP ──
   'Fikrin hâlâ geçerli mi?': 'Does your idea still hold?',
-  'Tez kartı olan {n} varlıkta önemli olabilecek KAP haberi var: {s}': '{n} assets with a thesis card have KAP news that may matter: {s}',
   'Kartı aç': 'Open card',
   '{n} yeni KAP haberi bu tezi etkileyebilir. Fikrin hâlâ geçerli mi?': '{n} new KAP disclosures may affect this thesis. Does your idea still hold?',
   've {n} haber daha': 'and {n} more',
@@ -1104,4 +1103,15 @@ export default {
   'Yurt dışı kazanç beyanı': 'Declaring foreign income',
   'Özeti aç': 'Open summary',
   'Bu yıl için satış ya da temettü yok': 'No sales or dividends for this year',
+  // ── Tez Kartı: altın ──
+  'ABD enflasyonu (CPI, yıllık)': 'US inflation (CPI, annual)',
+  'Fiyat bir haftada {v} değişti': 'Price moved {v} within a week',
+  '{i} beklentiden {y} çıktı: {a}, beklenti {b}': '{i} came in {y} than expected: {a}, expected {b}',
+  'yüksek': 'higher',
+  'düşük': 'lower',
+  'Tez kartı olan {n} varlıkta önemli olabilecek gelişme var: {s}': '{n} assets with a thesis card have developments that may matter: {s}',
+  '{n} yeni gelişme bu tezi etkileyebilir. Fikrin hâlâ geçerli mi?': '{n} new developments may affect this thesis. Does your idea still hold?',
+  'Fiyat hareketi şu an kontrol edilemedi.': 'The price move could not be checked right now.',
+  '{s} tezim: “{i}” Fikrimi değiştirecek şey: “{b}” Şu gelişmeler bu tezi etkiler mi: {n}? Her biri için destekliyor, zayıflatıyor ya da ilgisiz de; nedenini güncel verilerle ve kaynağıyla kısaca yaz. Alım ya da satım önerme.': 'My thesis on {s}: “{i}” What would change my mind: “{b}” Do these developments affect the thesis: {n}? For each, say supports, weakens or irrelevant, and briefly explain why with current data and sources. Do not recommend buying or selling.',
+  'Altın kartı, fiyat bir haftada %5 ya da daha çok oynarsa ve Fed faizi ya da ABD enflasyonu beklentiden en az 0,1 puan farklı çıkarsa uyarır; fiyat hareketi gün bitince hesaplanır.': 'A gold card alerts you when the price moves 5% or more within a week, and when the Fed rate or US inflation differs from expectations by at least 0.1 points; the price move is calculated after the day ends.',
 };

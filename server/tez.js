@@ -4,6 +4,7 @@ import * as market from './market.js';
 import * as scheduler from './scheduler.js';
 import * as kap from './kap.js';
 import { canonicalUS, usMessage } from './abd.js';
+import { isGold, goldNews, refreshMacro } from './tez-altin.js';
 
 const RESULTS = ['dogru', 'kismen', 'yanlis'];
 const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Istanbul' });
@@ -55,6 +56,19 @@ export async function checkKap(recent = null, funds = null) {
   }
   return { ok, hits: [...hits.values()] };
 }
+/** Altın kartlarında bildirimi henüz gönderilmemiş gelişmeler; checkKap ile aynı biçim. */
+export async function checkGold() {
+  const rows = db.prepare("SELECT * FROM theses WHERE status = 'open'").all().filter((r) => isGold(r.symbol)), hits = new Map();
+  if (!rows.length) return { ok: true, hits: [] };
+  let ok = await refreshMacro().then(() => true, () => false);
+  for (const r of rows) {
+    const fresh = (await goldNews(r).catch(() => { ok = false; return []; })).filter((n) => n.id > (r.kap_notified || 0));
+    if (!fresh.length) continue;
+    db.prepare('UPDATE theses SET kap_notified = ? WHERE id = ?').run(fresh[0].id, r.id);
+    if (fresh.length > (hits.get(r.symbol)?.count || 0)) hits.set(r.symbol, { symbol: r.symbol, count: fresh.length, ids: [], latest: fresh[0] });
+  }
+  return { ok, hits: [...hits.values()] };
+}
 /** "Gördüm": ekranda gösterilen en yeni habere kadar olanlar kapanır; bu arada gelen yeni haber kaybolmaz. */
 export function markSeen(id, upTo) {
   const n = Number(upTo);
@@ -68,9 +82,10 @@ export async function list() {
   const q = await market.getQuotes(rows.filter((r) => r.status === 'open').map((r) => r.symbol)).catch(() => ({}));
   const news = new Map();
   for (const r of rows) if (r.status === 'open' && hasKap(r.symbol)) news.set(r.id, await history(r).then((x) => kapNews(r, x)).catch(() => null));
+    else if (r.status === 'open' && isGold(r.symbol)) news.set(r.id, await goldNews(r).catch(() => null));
   const items = rows.map((r) => {
     const price = r.status === 'open' ? q[r.symbol]?.price ?? null : r.closed_price;
-    return { ...r, currency: market.currencyOf(r.symbol), price, priceTime: r.status === 'open' ? q[r.symbol]?.time ?? null : null, changePct: price > 0 && r.entry_price > 0 ? (price / r.entry_price - 1) * 100 : null, flags: flags(r, price), kapError: news.get(r.id) === null, news: (news.get(r.id) || []).map((i) => ({ id: i.id, date: i.date, subject: i.subject, summary: i.summary })) };
+    return { ...r, currency: market.currencyOf(r.symbol), price, priceTime: r.status === 'open' ? q[r.symbol]?.time ?? null : null, changePct: price > 0 && r.entry_price > 0 ? (price / r.entry_price - 1) * 100 : null, flags: flags(r, price), kapError: news.get(r.id) === null, news: (news.get(r.id) || []).map((i) => (i.kind ? i : { id: i.id, date: i.date, subject: i.subject, summary: i.summary })), gold: isGold(r.symbol) };
   });
   const closed = rows.filter((r) => r.status === 'closed');
   return { items, stats: { closed: closed.length, ...Object.fromEntries(RESULTS.map((k) => [k, closed.filter((r) => r.result === k).length])) } };
@@ -99,7 +114,7 @@ export async function save(b, id = null) {
   const quote = symbol ? await market.getQuote(symbol).catch(() => null) : null;
   if (!(quote?.price > 0)) throw new Error('Sembol bulunamadı ya da fiyatı alınamadı');
   // Yazıldığı ana kadarki haberler zaten bilinir sayılır; KAP'a ulaşılamazsa ertesi günden başlar
-  const top = hasKap(symbol) ? (await kap.recent(3).catch(() => null))?.items?.[0]?.id ?? null : null;
+  const top = hasKap(symbol) ? (await kap.recent(3).catch(() => null))?.items?.[0]?.id ?? null : isGold(symbol) ? Math.floor(Date.now() / 1000) : null;
   const nid = Number(db.prepare('INSERT INTO theses(symbol, name, created, entry_price, idea, evidence, breaks, break_price, review_date, kap_seen) VALUES(?,?,?,?,?,?,?,?,?,?)').run(symbol, quote.name || null, today(), quote.price, v.idea, v.evidence, v.breaks, v.break_price, v.review_date, top).lastInsertRowid);
   await setAlert(nid);
   return list();
