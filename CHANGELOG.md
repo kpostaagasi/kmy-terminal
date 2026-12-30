@@ -48,6 +48,7 @@
 ### Eklenen (yurt dışı hisse ve ETF)
 - Portföy › Varlıklar: yurt dışı hisse ve ETF'lerin kendi para birimiyle maliyeti, kâr/zararı, satış kazancı ve net temettüsü; TL kâr/zararın fiyat ve kur etkisi. ABD seans durumu (NYSE tatilleri ve erken kapanışlar dahil) Türkiye saatiyle.
 - "AAPL", "VOO" gibi kodlar artık BIST hissesi ya da TEFAS fonu sayılmaz; ABD karşılığı önerilir. ABD ETF'leri ayrı tür olarak tanınır.
+- Portföy › Yurt dışı vergi: yurt dışı hisse satışlarının vergiye esas kazancı; alış eşleştirmesi, TCMB döviz alış kuru, Yİ-ÜFE maliyet artırımı, yıllık net ve mali müşavir için tablo. Ödenecek vergi hesaplanmaz.
 
 ### Düzeltilen (portföy özeti)
 - İşlemler peş peşe eklenince ekran birkaç saniye eski özeti gösterebiliyordu.

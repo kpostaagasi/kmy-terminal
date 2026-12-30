@@ -25,7 +25,7 @@ assert('sohbet: mesajlardan önce EK/4', before('web/js/chat.js', '${t(CHAT_NOTE
 const pv = read('web/js/portfolio-view.js'), arr = (n) => new RegExp(`${n} = \\[([^\\]]*)\\]`).exec(pv)[1];
 const tabs = [...pv.match(/const TABS = (.*);/)[1].matchAll(/\['(\w+)'/g)].map((m) => m[1]);
 assert('yeni sekme varsayılan olarak uyarılıdır', tabs.filter((x) => arr('NO_SPK').includes(`'${x}'`)).join() === 'islemler,aktar,ayarlar');
-assert('vergi uyarısı: vergi gösteren sekmeler', ['varliklar', 'islemler', 'temettu', 'dengeleme', 'risk', 'aktar', 'ayarlar'].every((x) => arr('TAX_TABS').includes(`'${x}'`)) && pv.includes('taxNote(tot.taxRules)'));
+assert('vergi uyarısı: vergi gösteren sekmeler', ['varliklar', 'islemler', 'temettu', 'ydvergi', 'dengeleme', 'risk', 'aktar', 'ayarlar'].every((x) => arr('TAX_TABS').includes(`'${x}'`)) && pv.includes('taxNote(tot.taxRules)'));
 assert('vergi uyarısı GİB’e yönlendirir', ['gib.gov.tr/yardim-ve-kaynaklar', 'dijital.gib.gov.tr', 'VİMER 189'].every((x) => notes.includes(x)));
 
 assert('asistan: vergi yanıtı ayırt edilir', TAX_RE.test('Satışta %17,5 stopaj kesilir') && TAX_RE.test('Yıllık beyanname gerekir') && !TAX_RE.test('Vergi öncesi kâr %20 arttı'));

@@ -6,11 +6,12 @@ import { t, tx, lang, locale } from './i18n.js';
 import { renderRebalance } from './rebalance-view.js';
 import { lookthroughHtml } from './fund-view.js';
 import { foreignHtml } from './foreign-view.js';
+import { renderForeignTax } from './foreign-tax-view.js';
 import { renderPaper } from './paper-view.js';
 import { renderThesis } from './thesis-view.js';
 
 const root = $('#view-portfolio');
-const TABS = [['ozet', t('Özet')], ['varliklar', t('Varlıklar')], ['pozisyonlar', t('Pozisyonlar ve nakit')], ['islemler', t('İşlemler')], ['dagilim', t('Dağılım')], ['dengeleme', t('Dengeleme')], ['temettu', t('Temettü')], ['risk', t('Risk')], ['tez', t('Tez Kartı')], ['sanal', t('Sanal portföy')], ['aktar', t('İçe aktar')], ['ayarlar', t('Ayarlar')]];
+const TABS = [['ozet', t('Özet')], ['varliklar', t('Varlıklar')], ['pozisyonlar', t('Pozisyonlar ve nakit')], ['islemler', t('İşlemler')], ['dagilim', t('Dağılım')], ['dengeleme', t('Dengeleme')], ['temettu', t('Temettü')], ['ydvergi', t('Yurt dışı vergi')], ['risk', t('Risk')], ['tez', t('Tez Kartı')], ['sanal', t('Sanal portföy')], ['aktar', t('İçe aktar')], ['ayarlar', t('Ayarlar')]];
 let tab = localGet('pfTab', 'ozet');
 let data = null;
 let sortKey = localGet('pfSort', 'value'), sortDir = -1;
@@ -28,7 +29,7 @@ const trItems = (items) => (items || []).map((x) => ({ ...x, key: keyLabel(x.key
 root.innerHTML = `<div class="subtabs" role="tablist">${TABS.map(([k, l]) => `<button role="tab" data-t="${k}">${l}</button>`).join('')}
   <span style="flex:1"></span><button class="btn" id="pfAdd" style="margin:5px 0">${t('＋ Yeni işlem')}</button></div><div class="pad pf-note" id="pfNote">${spkTop()}<div class="stamp" id="pfStamp"></div></div><div class="pad" id="pfBody"></div><div class="pad pf-note" id="pfTax" hidden>${taxNote()}</div>`;
 // Yalnız kayıt ve ayar olan sekmelerde yatırım uyarısı, vergi rakamı olmayan sekmelerde vergi uyarısı gösterilmez
-const NO_SPK = ['islemler', 'aktar', 'ayarlar'], TAX_TABS = ['varliklar', 'islemler', 'temettu', 'dengeleme', 'risk', 'sanal', 'aktar', 'ayarlar'];
+const NO_SPK = ['islemler', 'aktar', 'ayarlar'], TAX_TABS = ['varliklar', 'islemler', 'temettu', 'ydvergi', 'dengeleme', 'risk', 'sanal', 'aktar', 'ayarlar'];
 $('.subtabs', root).addEventListener('click', (e) => { const b = e.target.closest('[data-t]'); if (b) { tab = b.dataset.t; localSet('pfTab', tab); emit('pf:tab', tab); render(); } });
 $('#pfAdd').onclick = () => openTxModal();
 const body = $('#pfBody');
@@ -68,7 +69,7 @@ function render() {
   $('#pfStamp').innerHTML = stampHtml();
   $('#pfNote').hidden = NO_SPK.includes(tab); $('#pfTax').hidden = !TAX_TABS.includes(tab);
   const scroll = root.scrollTop;
-  const fn = { ozet: renderSummary, varliklar: renderHoldings, pozisyonlar: renderPositions, islemler: renderTx, dagilim: renderDist, temettu: renderDiv, dengeleme: () => renderRebalance(body, () => tab === 'dengeleme'), risk: renderRisk, tez: () => renderThesis(body, () => tab === 'tez'), sanal: () => renderPaper(body, () => tab === 'sanal'), aktar: renderImport, ayarlar: renderSettings }[tab];
+  const fn = { ozet: renderSummary, varliklar: renderHoldings, pozisyonlar: renderPositions, islemler: renderTx, dagilim: renderDist, temettu: renderDiv, ydvergi: () => renderForeignTax(body, () => tab === 'ydvergi'), dengeleme: () => renderRebalance(body, () => tab === 'dengeleme'), risk: renderRisk, tez: () => renderThesis(body, () => tab === 'tez'), sanal: () => renderPaper(body, () => tab === 'sanal'), aktar: renderImport, ayarlar: renderSettings }[tab];
   Promise.resolve(fn()).then(() => { root.scrollTop = scroll; });
 }
 

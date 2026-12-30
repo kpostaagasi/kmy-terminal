@@ -4,6 +4,7 @@
 //  - TLREF (Türk lirası gecelik referans faizi): Borsa İstanbul
 //  - TÜFE (aylık ve yıllık % değişim, 2005'ten beri): TCMB sayfası, kaynak TÜİK
 //  - Mali tablolar (bilanço, gelir tablosu, nakit akışı): İş Yatırım
+import { parseYufe, YUFE_SOURCE } from './tax/yufe.js';
 import { cacheGet, cachePut } from './db.js';
 import * as universe from './universe.js';
 import { parseTufeTable } from './enflasyon.js';
@@ -124,6 +125,22 @@ export async function tufeHistory({ maxAgeMs = 6 * 3600_000 } = {}) {
     return rows;
   } catch (e) {
     tufeFailAt = Date.now();
+    if (old) return old;
+    throw e;
+  }
+}
+
+// ── Yİ-ÜFE ─────────────────────────────────────────────────
+/** Aylık Yİ-ÜFE oranları (TCMB, anahtarsız). Ulaşılamazsa son kayıt; o da yoksa hata. */
+export async function yufeRows() {
+  const hit = cacheGet('tcmb:yufe', 6 * 3600_000);
+  if (hit) return hit;
+  try {
+    const rows = parseYufe(await (await get(YUFE_SOURCE)).text());
+    cachePut('tcmb:yufe', rows);
+    return rows;
+  } catch (e) {
+    const old = cacheGet('tcmb:yufe', 3650 * 86400_000);
     if (old) return old;
     throw e;
   }

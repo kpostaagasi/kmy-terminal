@@ -15,6 +15,6 @@ export function foreignHtml(f) {
       <div class="table-wrap"><table class="t"><thead><tr><th>${t('Varlık')}</th><th class="r">${t('Maliyet')}</th><th class="r">${t('Değer')}</th><th class="r">${t('K/Z ({c})', { c: esc(c) })}</th><th class="r">${t('K/Z ₺')}</th><th class="r">${t('Satıştan K/Z')}</th><th class="r">${t('Net temettü')}</th></tr></thead>
       <tbody>${g.rows.map((x) => `<tr><td><b class="mono">${esc(x.symbol)}</b> <span class="pill">${x.asset_type === 'etf' ? 'ETF' : t('Hisse')}</span><div class="dim" style="font-size:11px">${esc(x.name || '')} · ${num(x.qty, x.qty % 1 ? 4 : 0)} ${t('adet')}</div></td>${cells(x)}</tr>`).join('')}</tbody>
       <tfoot><tr><td><b>${t('Toplam')}</b></td>${cells(g)}</tr></tfoot></table></div>
-      <div class="dim" style="font-size:12px;margin-top:6px">${t('TL kâr/zarar iki parçadır: fiyat etkisi hissenin kendi hareketi, kur etkisi dövizin TL karşısındaki değişimi. Toplam satırındaki satış ve temettü, elinde kalmayan hisseleri de içerir.')} ${t('Yurt dışı kazancın vergisi burada hesaplanmaz; yıllık beyannamenin konusudur.')}</div></div>`;
+      <div class="dim" style="font-size:12px;margin-top:6px">${t('TL kâr/zarar iki parçadır: fiyat etkisi hissenin kendi hareketi, kur etkisi dövizin TL karşısındaki değişimi. Toplam satırındaki satış ve temettü, elinde kalmayan hisseleri de içerir.')} ${t('Sattıkların için vergiye esas kazanç: Yurt dışı vergi sekmesi.')}</div></div>`;
   }).join('');
 }

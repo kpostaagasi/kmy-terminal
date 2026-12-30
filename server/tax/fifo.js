@@ -7,10 +7,11 @@ const key = (sym, plat) => `${sym}|${plat || '—'}`;
 
 /**
  * @param {Array<object>} txs kmy işlem satırları (tarih sırasıyla; aynı gün işlem sırası korunur)
+ * @param {Array|null} sales verilirse her satış için { tx, parts, missing } eklenir (parts: satılan lot parçaları)
  * @returns {{ lots: Map<string, Array<{qty:number, unitCost:number, acquired:string, dateSource:string}>>, warnings: string[] }}
  *   unitCost: TL cinsinden birim maliyet; alıştaki komisyon ve BSMV dahil (§3)
  */
-export function buildLots(txs) {
+export function buildLots(txs, sales = null) {
   const lots = new Map();
   const warnings = [];
   const get = (k) => { if (!lots.has(k)) lots.set(k, []); return lots.get(k); };
@@ -49,7 +50,8 @@ export function buildLots(txs) {
         if (t.quantity > 0) get(k).push({ qty: t.quantity, unitCost: 0, acquired: t.date, dateSource });
         break;
       case 'SELL': {
-        const { missing } = take(get(k), t.quantity);
+        const { out, missing } = take(get(k), t.quantity);
+        sales?.push({ tx: t, parts: out, missing });
         if (missing) warnings.push(`${t.date} ${t.symbol}: eldekinden fazla satış (${missing} adet için alış lotu yok)`);
         break;
       }

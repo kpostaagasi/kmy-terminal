@@ -429,6 +429,8 @@ route('POST', '/api/system/restart', async () => restartServer());
 route('GET', '/api/terminals', async () => term.list());
 
 // Yedekleme
+route('GET', '/api/tax/foreign', async () => pf.foreignTax());
+route('GET', '/api/export/yurt-disi-kazanc.csv', async ({ q, res }) => { const y = /^\d{4}$/.exec(q.get('year') || '')?.[0]; send(res, 200, await pf.foreignTaxCsv(y), { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="yurt-disi-kazanc-${y}.csv"` }); return undefined; });
 route('GET', '/api/export/transactions.csv', async ({ res }) => { send(res, 200, pf.exportCsv(), { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="islemler.csv"' }); return undefined; });
 route('GET', '/api/export/backup.json', async ({ res }) => {
   const dump = {};

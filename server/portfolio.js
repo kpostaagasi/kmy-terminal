@@ -14,7 +14,9 @@ import { estimateSale } from './tax/estimate.js';
 import { annualization } from './indicators.js';
 import * as universe from './universe.js';
 import { pickTarget, targetTotals } from './hedef.js';
-import { tcmbRates, tlrefStats, tlrefIndex, tufeHistory } from './feeds.js';
+import { tcmbRates, tlrefStats, tlrefIndex, tufeHistory, yufeRows } from './feeds.js';
+import { yufeIndex } from './tax/yufe.js';
+import { foreignTxs, matchSales, foreignGains, foreignCsv, FOREIGN_RULES } from './tax/yurtdisi.js';
 import { realReturn, usdReturn } from './enflasyon.js';
 import { weeklyGrid, sampleAt, riskContribution, jensenAlpha, inflationSharpe } from './risk-katki.js';
 import { lookThrough } from './fon-icerik.js';
@@ -1439,6 +1441,21 @@ export function importSnapshots(text) {
   });
   invalidate();
   return { imported: n };
+}
+
+/** Yurt dışı hisse satışlarının vergiye esas kazancı, yıllara göre. Kuru ya da endeksi alınamayan satır hesaplanmaz, sayısı yazılır. */
+export async function foreignTax() {
+  const f = foreignTxs(allTx()), sales = matchSales(f.txs);
+  const days = [...new Set(sales.flatMap((s) => [s.tx.date, ...s.parts.map((p) => p.acquired)]))], rates = {};
+  for (let i = 0; i < days.length; i += 4) await Promise.all(days.slice(i, i + 4).map(async (d) => { rates[d] = await tcmbRates(d).catch(() => null); }));
+  const rows = sales.length ? await yufeRows().catch(() => []) : [];
+  const rateOf = (c, d) => (rates[d]?.rates?.[c]?.forexBuying > 0 ? { rate: rates[d].rates[c].forexBuying, date: rates[d].date } : null);
+  return { years: foreignGains(sales, f.symbols, rateOf, yufeIndex(rows)), mixed: f.mixed, held: Object.keys(f.symbols).length, rules: FOREIGN_RULES };
+}
+export async function foreignTaxCsv(year) {
+  const y = (await foreignTax()).years.find((x) => x.year === year);
+  if (!y) throw new Error('Bu yıl için satış yok');
+  return `\uFEFF${foreignCsv(y, 'Tahmindir, hata içerebilir; vergi danışmanlığı değildir. Yöntem: ilk giren ilk çıkar, işlem günlerinin TCMB döviz alış kuru, Yİ-ÜFE artışı %10 ve üzeriyse maliyet artırımı. Beyandan önce mali müşavirle teyit edin.')}`;
 }
 
 export function exportCsv() {
