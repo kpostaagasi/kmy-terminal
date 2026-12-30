@@ -145,6 +145,8 @@ const EN = {
   'Serbest piyasa': 'Free market',
   'Spot altın (XAU/USD)': 'Spot gold (XAU/USD)',
   'Yahoo (vadeli, yaklaşık)': 'Yahoo (futures, approx.)',
+  'Yahoo (vadeli, yaklaşık; deneysel/gecikmeli)': 'Yahoo (futures, approx.; experimental/delayed)',
+  'Yahoo Finance (deneysel/gecikmeli)': 'Yahoo Finance (experimental/delayed)',
   'TEFAS (günlük birim fiyat)': 'TEFAS (daily unit price)',
   // Arama sonucu türleri (market.js search TYPE_TR)
   'Hisse': 'Stock',

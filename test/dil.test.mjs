@@ -37,6 +37,8 @@ for (const f of files('server/').filter((x) => !INTERNAL.test(x))) walk(ast(f), 
     : n.type === 'CallExpression' && n.callee.name === 'addAudit' ? (n.arguments[0].properties || []).filter((p) => ['title', 'detail', 'action'].includes(p.key?.name)).map((p) => p.value) : [];
   for (const s of list.flatMap(samples)) if (/[a-zçğıöşü]/i.test(s[0]) && !s.some(known) && !(CODES.test(s[0]) && s.length > 1)) lost.push(`${f} "${s[0].slice(0, 90)}"`);
 });
+const sources = files('server/').flatMap((f) => [...fs.readFileSync(new URL(f, root), 'utf8').matchAll(/(?:source|yahoo): '([^']*\([^']*)'/g)].map((m) => m[1]));
+assert('veri kaynağı adlarının İngilizcesi var', sources.length >= 3 && sources.every(known), sources.filter((s) => !known(s)).join(' | '));
 assert('sunucu iletilerinin İngilizcesi var', !lost.length, lost.join(' | '));
 
 console.log(`\n${pass} geçti, ${fail} başarısız`);
