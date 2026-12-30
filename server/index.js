@@ -441,6 +441,7 @@ route('GET', '/api/export/backup.json', async ({ res }) => {
 });
 route('POST', '/api/import/backup', async ({ body }) => {
   const r = restoreBackup(body.tables); // sütun adları şemaya göre doğrulanır, gövde üst sınırı 32 MB
+  pf.invalidate(); // yoksa eski özet önbellekten 10 sn daha gösterilir
   broadcast({ t: 'portfolio.changed' }); broadcast({ t: 'watchlist', symbols: store.watchlist() });
   return r;
 }, 32 * 1024 * 1024);

@@ -442,7 +442,7 @@ export function computeLedger(txs = allTx()) {
 let cache = null;
 let riskCache = new Map();
 let rev = 0; // hesap sürerken kayıt değişirse eski sonuç önbelleğe yazılmaz
-function invalidate() { rev++; cache = null; riskCache = new Map(); }
+export function invalidate() { rev++; cache = null; riskCache = new Map(); }
 
 async function fxRates() {
   const q = await getQuotes(['USDTRY', 'EURTRY', 'GBPTRY', 'CHFTRY', 'JPYTRY']);

@@ -72,9 +72,10 @@ function planCard(p, f) {
   ];
   if (p.shortfall) rows.push(row(t('Açık'), -p.shortfall, t('Gelir, gider ve asgari ödemelere yetmiyor.'), true));
   else {
-    if (p.extraDebt) rows.push(row(t('1. Faizli borca ek ödeme'), -p.extraDebt, extra.map((d) => `${esc(d.name)}: ${money(d.extra)}`).join(' · ')));
-    if (p.emergencyGap) rows.push(row(t('2. Acil fona'), -p.emergency, p.emergency ? '' : t('Sıra faizli borç bitince gelecek.')));
-    rows.push(row(t('3. Yatırıma ayrılabilir'), p.invest, p.invest ? '' : t('Önce faizli borç ve acil fon geliyor.'), true));
+    let no = 0; // borç ya da acil fon satırı yoksa numara atlamasın
+    if (p.extraDebt) rows.push(row(`${++no}. ${t('Faizli borca ek ödeme')}`, -p.extraDebt, extra.map((d) => `${esc(d.name)}: ${money(d.extra)}`).join(' · ')));
+    if (p.emergencyGap) rows.push(row(`${++no}. ${t('Acil fona')}`, -p.emergency, p.emergency ? '' : t('Sıra faizli borç bitince gelecek.')));
+    rows.push(row(`${++no}. ${t('Yatırıma ayrılabilir')}`, p.invest, p.invest ? '' : t('Önce faizli borç ve acil fon geliyor.'), true));
   }
   const j = p.projection, when = [];
   if (j && !p.shortfall) {

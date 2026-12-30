@@ -3,7 +3,7 @@
 ## Yayımlanmamış
 
 ### Eklenen
-- Vergi kural motoru (`server/tax/`): GİB Geçici 67. Madde Rehberi (2026) kurallarıyla kazanç üzerinden, FIFO lotlu stopaj tahmini; fonlarda alış tarihine göre oran, TEFAS unvan/kategori/tipine göre vergi sınıfı. Kurallar kaynak ve doğrulama durumuyla `rules-tr.json` içinde. Henüz arayüze bağlı değil; mevcut davranış değişmedi.
+- Vergi kural motoru (`server/tax/`): GİB Geçici 67. Madde Rehberi (2026) kurallarıyla kazanç üzerinden, FIFO lotlu stopaj tahmini; fonlarda alış tarihine göre oran, TEFAS unvan/kategori/tipine göre vergi sınıfı. Kurallar kaynak ve doğrulama durumuyla `rules-tr.json` içinde.
 
 ### Düzeltilen
 - "Bugün satarsam" stopajı artık GİB kurallarıyla tahmin ediliyor: BIST paylarında %0 (önceden satış tutarının %10'u kesiliyordu), fonlarda kazanç üzerinden ve alış tarihine göre oran (önceden fonlar muaf sayılıyordu), MKYO paylarında kazancın %10'u. Matrah satış tutarı değil kazanç; lotlar FIFO ile ve her aracı kurum için ayrı.
@@ -52,6 +52,7 @@
 - Aynı sekmede beyan özeti, yurt dışı temettünün beyan sınırına göre durumu (2025: 18.000 TL, 2026: 22.000 TL) ve yıl sonu görünümü. Kasım–Mart arasında Özet'te hatırlatma.
 
 ### Düzeltilen (portföy özeti)
+- Yedek geri yüklenince portföy 10 saniye kadar eski hâliyle görünüyordu.
 - İşlemler peş peşe eklenince ekran birkaç saniye eski özeti gösterebiliyordu.
 
 ### Düzeltilen (yurt dışı hisse)
