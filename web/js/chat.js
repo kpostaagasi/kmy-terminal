@@ -826,7 +826,7 @@ function renderEvent(e) {
       const meta = turnHead && $('.who .meta', turnHead);
       if (meta && !meta.dataset.done) { meta.dataset.done = 1; meta.insertAdjacentHTML('beforeend', !paid(e.provider) && !e.cost ? ` · ${esc(provName(e.provider))}` : ` · <span class="up">$${num(e.cost || 0, 2)}</span>`); }
       if (turnLog && !e.replay) { turnLog.cost += e.cost || 0; turnLog.durationMs = e.durationMs || Date.now() - turnLog.start; add(turnSummary(turnLog)); }
-      for (const r of $$('.tool-run', log).slice(-3)) drawRun(r);
+      for (const r of $$('.tool-run:not(.turn-sum)', log).slice(-3)) drawRun(r);
       $$('.sc-live .spinner', log).forEach((x) => x.remove());
       turnHead = null;
       updateStats();
@@ -1060,7 +1060,7 @@ on('ws:agent', (e) => {
     return;
   }
   if (e.type === 'run.start') { running = true; runStart = e.startedAt; showWorking(); return; }
-  if (e.type === 'run.end') { running = false; hideWorking(); for (const r of $$('.tool-run', log).slice(-3)) drawRun(r); finishRun(e.sessionId, ti); return; }
+  if (e.type === 'run.end') { running = false; hideWorking(); for (const r of $$('.tool-run:not(.turn-sum)', log).slice(-3)) drawRun(r); finishRun(e.sessionId, ti); return; }
   if (e.type === 'user') return;
   renderEvent(e);
   if (workingEl) log.append(workingEl);
