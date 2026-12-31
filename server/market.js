@@ -9,7 +9,8 @@ import { cacheGet, cachePut, db, getSettings } from './db.js';
 import { isEnabled, LABEL as SRC_LABEL } from './veri-kaynagi.js';
 const srcOn = (id) => { try { return isEnabled(id, getSettings()); } catch { return true; } };
 import * as universe from './universe.js';
-import { isFundCode, fundQuote, fundBars, searchFunds } from './funds.js';
+import { isFundCode, fundQuote, fundBars, searchFunds, fundList, fundTaxInfo } from './funds.js';
+import { isUS, canonicalUS } from './abd.js';
 import { trScore, compareSearchHits } from './fold.js';
 
 const UA = 'Mozilla/5.0';
@@ -68,6 +69,18 @@ export function holidayOf(isoDate) {
   return DATED_HOLIDAYS[isoDate] || FIXED_HOLIDAYS[isoDate.slice(5)] || null;
 }
 
+/** İş günü ekler (hafta sonu ve resmî tatiller atlanır): valör hesabı için T+n. n = 0 → aynı gün. */
+export function addBusinessDays(isoDate, n) {
+  const d = new Date(`${isoDate}T12:00:00Z`);
+  let left = Math.max(0, Math.floor(n));
+  while (left > 0) {
+    d.setUTCDate(d.getUTCDate() + 1);
+    const iso = d.toISOString().slice(0, 10), wd = d.getUTCDay();
+    if (wd !== 0 && wd !== 6 && !holidayOf(iso)) left--;
+  }
+  return d.toISOString().slice(0, 10);
+}
+
 export function marketStatus(now = new Date()) {
   const t = istanbulParts(now);
   if (t.weekday === 'Sat' || t.weekday === 'Sun') return { open: false, label: 'Hafta sonu kapalı' };
@@ -111,13 +124,13 @@ export function fromYahoo(y) {
   for (const [k, v] of Object.entries(SPECIAL)) if (v.y === y) return k;
   if (y.endsWith('.IS')) return y.slice(0, -3);
   if (/^[A-Z]{1,5}$/.test(y)) return `${y}.US`;
-  return y;
+  return canonicalUS(y);
 }
 
 export function currencyOf(sym) {
   const s = normalize(sym);
   if (SPECIAL[s]) return SPECIAL[s].currency || 'USD';
-  if (s.endsWith('.US')) return 'USD';
+  if (isUS(canonicalUS(s))) return 'USD';
   return 'TRY';
 }
 
@@ -238,6 +251,7 @@ function metaToQuote(sym, meta, closes, timestamps) {
     source: SRC_LABEL.yahoo,
     experimental: true,
     delayed: isBist(sym) || INDICES.includes(sym),
+    instrument: meta.instrumentType || null,
     spark: (closes || []).filter((c) => c != null),
     sparkTimes: timestamps || [],
   };
@@ -432,6 +446,21 @@ export async function priceOnDate(symbol, isoDate) {
   return best?.c ?? null;
 }
 
+/**
+ * BIST'te ve TEFAS'ta olmayan ama ABD'de bulunan kod ("AAPL") için öneri. Emin olunamıyorsa (liste yüklenmedi, ağ yok) null.
+ * @returns {Promise<{symbol:string, name:string}|null>}
+ */
+export async function usSuggestion(symbol) {
+  const s = normalize(symbol);
+  if (!/^[A-Z]{1,5}$/.test(s) || SPECIAL[s] || INDICES.includes(s) || !universe.allStocks().length || universe.checkCode(s).status !== 'unknown') return null;
+  if (s.length === 3) {
+    const funds = await fundList().catch(() => null);
+    if (!funds?.length || funds.some((f) => f.code === s) || await fundTaxInfo(s)) return null;
+  }
+  const q = await getQuote(`${s}.US`).catch(() => null);
+  return q?.price > 0 && q.currency === 'USD' ? { symbol: `${s}.US`, name: q.longName || q.name } : null;
+}
+
 // ── Arama ─────────────────────────────────────────────────
 export async function search(q) {
   q = String(q || '').trim();
@@ -446,20 +475,23 @@ export async function search(q) {
   const add = (src, r, score) => { if (score) local.push({ ...r, _s: score, _src: src }); };
   for (const [k, v] of Object.entries(SPECIAL)) add(0, { symbol: k, name: v.name, type: v.type, exchange: TYPE_TR[v.type] || '' }, trScore(k, v.name, q, NARROW));
   for (const k of INDICES) add(1, { symbol: k, name: INDEX_NAMES[k], type: 'index', exchange: 'BIST' }, trScore(k, INDEX_NAMES[k], q, NARROW));
-  for (const s of universe.searchLocal(q, 10)) add(2, { symbol: s.code, name: s.name, type: 'equity', exchange: 'BIST', sector: s.sector }, s.score);
+  for (const s of universe.searchLocal(q, 10)) add(2, { symbol: s.code, name: s.name, type: 'equity', exchange: 'BIST', sector: s.sector, _w: s.warn }, s.score);
   for (const f of await searchFunds(q, 8).catch(() => [])) add(3, { symbol: f.code, name: f.name, type: 'fund', exchange: 'TEFAS' }, f.score);
   let remote = [];
   try {
     const d = await getJson(`${Y2}/v1/finance/search?q=${encodeURIComponent(q)}&quotesCount=10&newsCount=0&lang=tr-TR&region=TR`);
     remote = (d.quotes || []).filter((x) => x.symbol && x.exchange !== 'IST').map((x) => ({
       symbol: fromYahoo(x.symbol), name: x.longname || x.shortname || x.symbol, type: (x.quoteType || '').toLowerCase(), exchange: x.exchDisp || x.exchange || '',
-      _s: trScore(fromYahoo(x.symbol), x.longname || x.shortname || '', q), _src: 4,
+      // ABD kodu birebir yazıldıysa tam eşleşme sayılır; diğer ülkelerdeki kopyaları arkaya kalır
+      _s: fromYahoo(x.symbol) === canonicalUS(`${normalize(q)}.US`.replace(/\.US\.US$/, '.US')) ? 3 : trScore(fromYahoo(x.symbol), x.longname || x.shortname || '', q), _src: isUS(fromYahoo(x.symbol)) ? 4 : 5,
     }));
   } catch { /* çevrimdışı: yerel sonuçlar yeter */ }
   const seen = new Set();
-  const all = [...local, ...remote].filter((r) => (seen.has(r.symbol) ? false : seen.add(r.symbol)));
+  // "BIST listesinde yok" uyarısı, kod ABD'de varsa yanıltır
+  const inUS = remote.some((r) => r.symbol === `${normalize(q)}.US`);
+  const all = [...local.filter((r) => !(r._w && inUS)), ...remote].filter((r) => (seen.has(r.symbol) ? false : seen.add(r.symbol)));
   all.sort(compareSearchHits);
-  return all.slice(0, 15).map(({ _s, _src, ...r }) => r);
+  return all.slice(0, 15).map(({ _s, _src, _w, ...r }) => r);
 }
 
 // Haberler: BIST ve genel konular için Google News (Türkçe), ABD hisseleri için Yahoo

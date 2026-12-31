@@ -15,8 +15,12 @@ import * as memory from './memory.js';
 import * as documents from './documents.js';
 import * as research from './research.js';
 import * as feeds from './feeds.js';
+import { fundXray, isFundCode } from './funds.js';
+import * as finance from './finans-db.js';
+import { CATEGORIES } from './ekstre.js';
 import crypto from 'node:crypto';
-import { db } from './db.js';
+import { db, getSettings } from './db.js';
+import { prepareReport } from './rapor-uyum.js';
 import { readToken } from './gateway.js';
 
 const r2 = (x) => (typeof x === 'number' ? Math.round(x * 100) / 100 : x);
@@ -51,6 +55,17 @@ export function toolSpecs(notify = () => {}) {
       description: 'BIST 100 (veya verilen semboller) için sinyal taraması: RSI aşırı alım/satım, altın/ölüm kesişimi, 52 hafta zirve/dip, hacim patlaması, SMA200 kırılımı.',
       schema: { symbols: z.array(z.string()).optional().describe('boşsa BIST 100 evreni') },
       handler: async ({ symbols }) => radar(symbols),
+    },
+    {
+      name: 'get_fund_xray', readOnly: true,
+      description: 'TEFAS fon röntgeni: fonun içeriği (varlık dağılımı, %), son 4 haftanın net para girişi (TL ve fon büyüklüğüne oranı), yatırımcı sayısı ve değişimi, yıllık yönetim ücreti, risk değeri (1-7). portfolio: true ise kullanıcının portföyünün fonların içi dahil gerçek dağılımı da gelir. Hisse adları TEFAS\'ta yoktur; yalnız varlık türü vardır. Para girişi fonun iyi olduğunu göstermez; fon önerme.',
+      schema: { codes: z.array(z.string()).optional().describe('En fazla 5 TEFAS kodu'), portfolio: z.boolean().optional() },
+      handler: async ({ codes = [], portfolio: own = false }) => {
+        const out = { funds: [] };
+        for (const c of codes.slice(0, 5).map((x) => x.toUpperCase())) out.funds.push((isFundCode(c) && await fundXray(c)) || { code: c, error: 'TEFAS fonu bulunamadı ya da veri alınamadı' });
+        if (own) { const { groups, missing } = await portfolio.lookthrough(); out.portfolio = { groups, missing }; }
+        return out;
+      },
     },
     {
       name: 'get_fundamentals', readOnly: true,
@@ -105,7 +120,7 @@ export function toolSpecs(notify = () => {}) {
     },
     {
       name: 'get_kap_disclosures', readOnly: true,
-      description: 'KAP bildirimleri (sinyal sınıflı: TEZ, YAPISAL, FINANSAL, KURUMSAL, DIGER). symbols verilirse o şirketlerin bildirimleri; sembolle birlikte days 730 güne kadar (faaliyet raporu, finansal rapor, yatırımcı sunumu geçmişi için), sembolsüz en fazla 31 gün. cls: FR (finansal rapor), ODA (özel durum), DG (diğer), DKB (düzenleyici kurum). query: konu/özet/şirket adında arama (ör. "Faaliyet Raporu", "Sunum", "Değerleme"). İçerik ve ekler için get_kap_detail.',
+      description: 'KAP bildirimleri (sinyal sınıflı: TEZ, YAPISAL, FINANSAL, KURUMSAL, DIGER). symbols verilirse o şirketlerin ya da TEFAS fonlarının bildirimleri (fonun hisseleri: symbols fon kodu, days 120, query "Portföy Dağılım"; fonlarda en çok 1 yıl); sembolle birlikte days 730 güne kadar (faaliyet raporu, finansal rapor, yatırımcı sunumu geçmişi için), sembolsüz en fazla 31 gün. cls: FR (finansal rapor), ODA (özel durum), DG (diğer), DKB (düzenleyici kurum). query: konu/özet/şirket adında arama (ör. "Faaliyet Raporu", "Sunum", "Değerleme"). İçerik ve ekler için get_kap_detail.',
       schema: { symbols: z.array(z.string()).optional(), days: z.number().int().min(1).max(730).optional().describe('varsayılan 3'), cls: z.string().optional(), query: z.string().optional(), signal: z.enum(['TEZ', 'YAPISAL', 'FINANSAL', 'KURUMSAL', 'DIGER']).optional() },
       handler: async ({ symbols, days = 3, cls, query, signal }) => kap.disclosures({ symbols, days, cls, signal, q: query, limit: 80 }),
     },
@@ -135,7 +150,7 @@ export function toolSpecs(notify = () => {}) {
     },
     {
       name: 'get_portfolio_risk', readOnly: true,
-      description: 'Portföyün zaman ağırlıklı getirisi (TWR), para ağırlıklı getirisi (XIRR) ve risk metrikleri: CAGR, volatilite, Sharpe, Sortino, Calmar, maksimum düşüş, beta, devir hızı, aylık getiriler, dönem getirileri ve kıyaslar (BIST 100, USD/TL, gram altın, S&P 500 TL, BTC TL). from/to verilirse seçili dönem.',
+      description: 'Portföyün zaman ağırlıklı getirisi (TWR), para ağırlıklı getirisi (XIRR) ve risk metrikleri: CAGR, volatilite, Sharpe, Sortino, Calmar, alpha, enflasyona göre Sharpe (realSharpe), maksimum düşüş, beta, devir hızı, aylık getiriler, dönem getirileri ve kıyaslar (BIST 100, USD/TL, gram altın, S&P 500 TL, BTC TL). realUsd: portföyün ve kıyasların reel (TÜFE) ve dolar bazında getirisi; reel getiri real.through tarihine kadardır, TÜFE açıklanmamış aylar için tahmin yürütme. Dönem 1 yıldan kısaysa yıllık oranlar (CAGR, XIRR) null gelir: yıllığa çevirme. shortPeriod true ise Sharpe, Sortino, Calmar ve alpha için "kısa dönem, yanıltıcı olabilir" uyarısını yaz. riskContribution: varlıkların riske katkısı (bugünkü ağırlıklar, son 52 hafta); missing listesindekiler hesaba katılmamıştır. from/to verilirse seçili dönem.',
       schema: { from: z.string().optional(), to: z.string().optional() },
       handler: async ({ from, to }) => { const r = await portfolio.risk({ from, to }); delete r.series; delete r.drawdown; return r; },
     },
@@ -157,7 +172,7 @@ export function toolSpecs(notify = () => {}) {
       schema: {
         date: z.string().describe('YYYY-AA-GG'), type: z.enum(Object.keys(portfolio.TX_META)),
         symbol: z.string().optional(), quantity: z.number().optional(), price: z.number().optional(), fee: z.number().optional(),
-        currency: z.string().optional(), fx_rate: z.number().optional(), platform: z.string().optional(), to_platform: z.string().optional(),
+        currency: z.string().optional().describe('ABD hissesi AAPL.US biçiminde yazılır ve USD sayılır'), fx_rate: z.number().optional(), platform: z.string().optional(), to_platform: z.string().optional(),
         to_currency: z.string().optional(), to_amount: z.number().optional(), asset_type: z.string().optional(), strategy: z.string().optional(), notes: z.string().optional(),
       },
       handler: async (t) => { const r = await portfolio.addTransaction(t); notify('portfolio.changed', {}); return r; },
@@ -232,10 +247,20 @@ export function toolSpecs(notify = () => {}) {
       handler: async (a) => { const r = memory.save(a); notify('memory.changed', r); return r; },
     },
     {
+      name: 'import_statement', readOnly: false,
+      description: 'Kullanıcının sohbete eklediği banka/kredi kartı ekstresindeki hareketleri Finansal Durum sekmesine aktarır. Yalnız kullanıcı istediğinde kullan. CSV/XLS/XLSX: dosyayı Read ile OKUMA; yalnız path ve type ver, dosya yerelde okunur. PDF/görsel: Read ile oku, TÜM hareketleri rows olarak ver (path de ver). rows kuralları: amount her zaman pozitif TL; kind: expense = harcama, faiz, ücret; refund = iade; transfer = kart borcu ödemesi, hesaplar arası/yatırım hesabına aktarım; income = gelen para. Devreden borç, dönem borcu, asgari ödeme ve limit satırlarını hareket olarak yazma. Önceki dönem bakiyesini ve yalnız puan (Bonus, MaxiPuan) taşıyan satırları da yazma. Garanti kartında tutarın sonundaki +, İş Bankası kartında baştaki − iade ya da ödemedir. Taksitte yalnız bu ekstreye yansıyan tutarı yaz (Garanti kartındaki "1.000,00x2=2.000,00" kalan taksit bilgisidir). total: ekstrede yazan dönem içi harcama toplamı (varsa; hesaplama, belgeden al). Okuyamadığın satırı uydurma, kullanıcıya söyle. Kayıtlar onay bekler; bittiğinde kullanıcıya özeti ver ve Finansal Durum sekmesinde kontrol edip onaylamasını söyle.',
+      schema: {
+        path: z.string().optional().describe('<ekler> içindeki yol, ör. uploads/2026-12-29/…'), type: z.enum(['card', 'account']).describe('card = kredi kartı ekstresi, account = banka hesap hareketleri'),
+        name: z.string().optional().describe('Kısa ad, ör. "Garanti kart, Aralık 2026"; kart/hesap numarası yazma'), total: z.number().optional(),
+        rows: z.array(z.object({ date: z.string().describe('YYYY-AA-GG'), description: z.string(), amount: z.number(), kind: z.enum(['expense', 'refund', 'income', 'transfer']), category: z.enum(Object.keys(CATEGORIES)).optional() })).optional(),
+      },
+      handler: async (a) => { const r = finance.importStatement(a); notify('finance.changed', {}); return r; },
+    },
+    {
       name: 'save_report', readOnly: false,
-      description: 'Analiz raporunu Raporlar paneline kaydeder. format "html" (tercih edilen; <html> olmadan gövde içeriği verilirse terminalin rapor stili uygulanır; tam belge de verilebilir) veya "md". Grafikler için satır içi SVG kullanılabilir.',
+      description: 'Analiz raporunu Raporlar paneline kaydeder. Yasal uyarı ve hazırlanma zamanı eksikse kmy ekler; getiri vaadi ("garanti kazanç", "kesin yükselir") içeren rapor reddedilir. format "html" (tercih edilen; <html> olmadan gövde içeriği verilirse terminalin rapor stili uygulanır; tam belge de verilebilir) veya "md". Grafikler için satır içi SVG kullanılabilir.',
       schema: { title: z.string(), content: z.string(), format: z.enum(['html', 'md']).optional().describe('varsayılan html'), symbols: z.array(z.string()).optional() },
-      handler: async (a) => { const r = store.saveReport({ format: 'html', symbols: [], ...a }); notify('reports.changed', r); return { saved: r.name, message: 'Rapor Raporlar paneline eklendi.' }; },
+      handler: async (a) => { const r = store.saveReport(prepareReport({ format: 'html', symbols: [], ...a }, { lang: getSettings().language === 'en' ? 'en' : 'tr' })); notify('reports.changed', r); return { saved: r.name, message: 'Rapor Raporlar paneline eklendi.' }; },
     },
   ];
 }
@@ -243,7 +268,7 @@ export function toolSpecs(notify = () => {}) {
 // ── Araç sınıflandırması ve izin kapısı ──────────────────────
 // Kalan her şey salt okunur (readOnly: true).
 // WRITE_TOOLS: veritabanına/portföye/ayara/izleme listesine yazanlar (her zaman onay ister).
-export const WRITE_TOOLS = ['add_transaction', 'set_manual_price', 'update_watchlist', 'save_memory', 'save_report', 'read_broker_report', 'save_kap_attachment'];
+export const WRITE_TOOLS = ['add_transaction', 'set_manual_price', 'update_watchlist', 'save_memory', 'save_report', 'read_broker_report', 'save_kap_attachment', 'import_statement'];
 // FILE_TOOLS: yalnız dosya sistemine yazanlar (WRITE_TOOLS'ın alt kümesi; "düzenlemeleri onayla" modunda serbest).
 export const FILE_TOOLS = ['save_kap_attachment', 'read_broker_report', 'save_report'];
 const WRITES = new Set(WRITE_TOOLS), FILES = new Set(FILE_TOOLS);
@@ -265,6 +290,12 @@ export function authorizeTool(name, { mode = 'default', sessionId = null, via = 
     try { db.prepare('INSERT INTO tool_audit(tool, session_id, via, mode, allowed, reason) VALUES(?,?,?,?,?,?)').run(name, sessionId, via, mode, allow ? 1 : 0, reason); } catch { /* denetim kaydı yazılamadı */ }
   }
   return r;
+}
+
+// Süreç içi (Claude SDK) araçlarda onayı SDK'nın canUseTool'ı sorar ve reddedilen çağrı buraya hiç ulaşmaz.
+// Aynı onayı burada ikinci kez aramak, kullanıcının izin verdiği yazma araçlarını da engelliyordu; yalnız plan modu durdurulur.
+export function authorizeSdkTool(name, ctx) {
+  return ctx.mode === 'plan' || ctx.mode === 'bypassPermissions' ? authorizeTool(name, { ...ctx, via: 'sdk' }) : { allow: true, reason: null };
 }
 
 // Alt süreçlere verilen kısa ömürlü kapsamlı yetki: yalnız araç çağrısı, master gateway
@@ -298,7 +329,7 @@ export function buildBorsaServer(notify, ctx = () => null) {
     instructions: INSTRUCTIONS,
     tools: toolSpecs(notify).map((s) => tool(s.name, s.description, s.schema, async (args) => {
       const c = ctx();
-      if (c) { const g = authorizeTool(s.name, { ...c, via: 'sdk' }); if (!g.allow) return toolError({ message: g.reason }); }
+      if (c) { const g = authorizeSdkTool(s.name, c); if (!g.allow) return toolError({ message: g.reason }); }
       try { return toolResult(await s.handler(args)); } catch (e) { return toolError(e); }
     }, s.readOnly ? { annotations: { readOnlyHint: true } } : undefined)),
   });

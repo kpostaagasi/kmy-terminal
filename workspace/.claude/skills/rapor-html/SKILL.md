@@ -13,6 +13,11 @@ description: Analizleri Raporlar paneline okunaklı HTML rapor olarak kaydetme �
 - `.up` / `.down` — pozitif/negatif renk
 - `.callout`, `.callout.risk` — vurgu kutuları
 - `.disclaimer` — alt not
+- Yasal uyarı (`.callout`) raporun EN BAŞINDA, başlıktan hemen sonra, gövdeyle aynı yazı boyutunda ve aşağıdaki metinle birebir yer alır; kısaltma, yeniden yazma. Rapor vergi rakamı içeriyorsa sona "Vergi bilgileri genel niteliktedir, hata içerebilir ve vergi danışmanlığı değildir. Ayrıntı: gib.gov.tr" ekle.
+
+```html
+<div class="callout"><b>Yasal Uyarı:</b> Burada yer alan yatırım bilgi, yorum ve tavsiyeleri yatırım danışmanlığı kapsamında değildir. Yatırım danışmanlığı hizmeti, yetkili kuruluşlar tarafından kişilerin risk ve getiri tercihleri dikkate alınarak kişiye özel sunulmaktadır. Burada yer alan yorum ve tavsiyeler ise genel niteliktedir. Bu tavsiyeler mali durumunuz ile risk ve getiri tercihlerinize uygun olmayabilir. Bu nedenle, sadece burada yer alan bilgilere dayanılarak yatırım kararı verilmesi beklentilerinize uygun sonuçlar doğurmayabilir.</div>
+```
 
 ## İskelet
 
@@ -41,6 +46,7 @@ description: Analizleri Raporlar paneline okunaklı HTML rapor olarak kaydetme �
 Harici kütüphane yok; basit grafikleri satır içi SVG ile çiz (çizgi için `<polyline>`, çubuk için `<rect>`). Eksen etiketlerini ve birimi yaz. `viewBox` kullan, sabit genişlik verme.
 
 ## Kurallar
-- Her tabloda veri kaynağı ve tarih.
+- Her tabloda veri kaynağı ve tarih; fiyatlarda saat de. Tahmin ve hedef içeren raporda "Varsayımlar" tablosu bulunur.
+- Getiri vaadi ve abartı yok ("garanti", "kesin yükselir", "en iyi hisse"); `save_report` böyle raporu reddeder.
 - Sayılar Türkçe biçimde (1.234,56), yüzdeler işaretli (+3,2%).
 - Rapor başlığı kısa ve sembol içersin; `symbols` alanını doldur.

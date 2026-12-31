@@ -3,6 +3,7 @@
 // Fon fiyatları günde bir kez (akşam) açıklanır; önbellek buna göre tutulur. İstekler sıraya alınır (TEFAS 429 döner).
 import { cacheGet, cachePut } from './db.js';
 import { trFold, trScore } from './fold.js';
+import { breakdown, flow, groupTotals, periodReturns } from './fon-icerik.js';
 
 const BASE = 'https://www.tefas.gov.tr/api/funds';
 const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140 Safari/537.36';
@@ -13,7 +14,7 @@ const PERIYOD = { '1d': 13, '5d': 13, '1mo': 1, '3mo': 3, '6mo': 6, ytd: 0, '1y'
 let chain = Promise.resolve();
 let blockedUntil = 0;
 /** TEFAS'a sıralı POST (aynı anda tek istek, aralarında kısa bekleme; 429'da ~45 sn geri çekil) */
-function post(endpoint, body) {
+function post(endpoint, body, raw = false) {
   const run = async () => {
     if (Date.now() < blockedUntil) throw new Error('TEFAS istek sınırı; biraz sonra yeniden denenecek');
     const res = await fetch(`${BASE}/${endpoint}`, {
@@ -25,7 +26,7 @@ function post(endpoint, body) {
     const d = await res.json();
     if (d.errorMessage) throw new Error(`TEFAS: ${d.errorMessage}`);
     await new Promise((r) => setTimeout(r, 250));
-    return d.resultList || [];
+    return raw ? d : d.resultList || [];
   };
   const p = chain.then(run, run);
   chain = p.catch(() => {});
@@ -51,6 +52,116 @@ export async function fundList() {
 export async function fundName(code) {
   const hit = (await fundList().catch(() => [])).find((x) => x.code === code);
   return hit?.name || null;
+}
+
+/**
+ * Vergi sınıflandırması için TEFAS fon bilgisi: unvan, kategori (fonKategori) ve tip (F yatırım fonu,
+ * N borsa yatırım fonu, M emeklilik fonu). Yalnızca portföydeki fonlar için çağrılır; günde bir kez
+ * önbelleğe alınır, istekler mevcut sıralı kuyruktan geçer. Ulaşılamazsa null döner (tahmin yapılmaz).
+ * @returns {Promise<{title:string|null, category:string|null, type:string|null}|null>}
+ */
+export async function fundTaxInfo(code) {
+  const key = `tefas:taxinfo:${code}`;
+  const hit = cacheGet(key, 24 * 3600_000);
+  if (hit) return hit;
+  try {
+    const [info] = await post('fonBilgiGetir', { fonKodu: code, dil: 'TR' });
+    if (!info) return null;
+    // fonTipiGetir yanıtı resultList değil, üst düzeyde `fonTipi` alanı döndürür
+    const tip = await post('fonTipiGetir', { fonKodu: code }, true).catch(() => null);
+    const out = {
+      title: String(info.fonUnvan || '').trim() || null,
+      category: info.fonKategori || null,
+      type: tip?.fonTipi || null,
+    };
+    cachePut(key, out);
+    return out;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * TEFAS fon profili: alım ve satım valörü (iş günü), işlem saatleri ve TEFAS durumu. Günlük önbellek.
+ * TEFAS alan adları fon açısındandır: fonGeriAlisValor = yatırımcının ALIMI (pay hesaba geçiş),
+ * fonSatisValor = yatırımcının SATIŞI (para hesaba geçiş). Ulaşılamazsa null.
+ * @returns {Promise<{buyValor:number|null, sellValor:number|null, start:string|null, end:string|null, status:string|null}|null>}
+ */
+export async function fundProfile(code) {
+  const key = `tefas:profile:${code}`;
+  const hit = cacheGet(key, 24 * 3600_000);
+  if (hit) return hit;
+  try {
+    const d = await post('fonProfilBilgiGetir', { fonKodu: code, dil: 'TR' }, true);
+    const r = (Array.isArray(d?.resultList) ? d.resultList[0] : d) || null;
+    if (!r || (r.fonGeriAlisValor == null && r.fonSatisValor == null)) return null;
+    const n = (v) => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
+    const out = { buyValor: n(r.fonGeriAlisValor), sellValor: n(r.fonSatisValor), start: r.basIsSaat || null, end: r.sonIsSaat || null, status: r.tefasDurum || null };
+    cachePut(key, out);
+    return out;
+  } catch {
+    return null;
+  }
+}
+
+/** Fonun KAP sayfası (TEFAS'ın verdiği bağlantı). */
+export async function fundKapLink(code) {
+  const key = `tefas:kaplink:${code}`, hit = cacheGet(key, 90 * 24 * 3600_000);
+  if (hit) return hit;
+  const url = (await post('fonProfilBilgiGetir', { fonKodu: code, dil: 'TR' }))[0]?.kapLink;
+  if (!/^https:\/\/www\.kap\.org\.tr\/tr\/fon-bilgileri\//.test(url || '')) return null;
+  cachePut(key, url);
+  return url;
+}
+
+/** Yıllık yönetim ücretleri (tüm fonlar tek yanıtta gelir; haftada bir). Uygulanan oran boş ya da 0 ise içtüzükteki yazılır. */
+async function fundFees(kind) {
+  const key = `tefas:fees:${kind}`, hit = cacheGet(key, 7 * 24 * 3600_000);
+  if (hit) return hit;
+  const n = (v) => { const x = Number(String(v ?? '').replace(',', '.')); return x > 0 ? x : null; };
+  const out = {};
+  for (const r of await post('fonYonetimBazliBilgiGetir', { fonTipi: kind, dil: 'TR' })) {
+    const applied = n(r.uygulananYu1Y), rules = n(r.fonIcTuzukYu1G);
+    out[r.fonKodu] = { fee: applied ?? rules, feeFrom: applied ? 'uygulanan' : rules ? 'ictuzuk' : null };
+  }
+  if (Object.keys(out).length) cachePut(key, out);
+  return out;
+}
+
+/**
+ * Fon röntgeni: içerik (varlık dağılımı), son 4 haftanın net para girişi, yatırımcı sayısı, yönetim ücreti, risk değeri.
+ * TEFAS'a ulaşılamazsa son bilinen sonuç kendi tarihiyle döner; o da yoksa null.
+ */
+export async function fundXray(code) {
+  const key = `tefas:xray:${code}`, hit = cacheGet(key, 6 * 3600_000);
+  if (hit) return hit;
+  try {
+    const info = await fundTaxInfo(code);
+    if (!info) throw new Error('fon bilgisi yok');
+    const kind = { F: 'YAT', M: 'EMK', N: 'BYF' }[info.type] || 'YAT';
+    const day = (n) => new Date(Date.now() - n * 86400_000).toLocaleDateString('sv-SE', { timeZone: 'Europe/Istanbul' }).replaceAll('-', '');
+    const own = (rows) => rows.filter((r) => r.fonKodu === code);
+    const alloc = own(await post('dagilimSiraliGetirT', { fonTipi: kind, aramaMetni: code, dil: 'TR', basTarih: day(14), bitTarih: day(0), basSira: 1, bitSira: 500 })).sort((a, b) => (a.tarih < b.tarih ? 1 : -1))[0];
+    if (!alloc) throw new Error('dağılım yok');
+    const hist = own(await post('fonGnlBlgSiraliGetir', { fonTipi: kind, fonKodu: code, dil: 'TR', basTarih: day(28), bitTarih: day(0), basSira: 1, bitSira: 500 }).catch(() => []));
+    const fees = await fundFees(kind).catch(() => ({})), risk = (await post('fonProfilBilgiGetir', { fonKodu: code, dil: 'TR' }).catch(() => []))[0]?.riskDegeri;
+    const out = { code, title: info.title, category: info.category, date: alloc.tarih, items: breakdown(alloc), flow: flow(hist), ...(fees[code] || { fee: null, feeFrom: null }), risk: Number(risk) || null, source: 'TEFAS' };
+    cachePut(key, out);
+    return out;
+  } catch {
+    return cacheGet(key, 90 * 24 * 3600_000) || null;
+  }
+}
+
+/** Fon karşılaştırma: röntgen + dönem getirileri. Fon olmayan ya da verisi alınamayan kodlar `missing` listesinde döner. */
+export async function compareFunds(codes) {
+  const funds = [], missing = [];
+  for (const c of codes) {
+    const x = await fundXray(c);
+    if (!x) { missing.push(c); continue; }
+    funds.push({ ...x, groups: groupTotals(x.items), returns: periodReturns(await fundPrices(c, '1y').catch(() => [])) });
+  }
+  return { funds, missing };
 }
 
 /** Fon adıyla / koduyla arama (yerel liste üzerinden). Puan evrenle aynı ölçekte. */

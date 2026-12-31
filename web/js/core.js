@@ -133,7 +133,7 @@ export function relTime(ms) {
 // Fiyat kaynağı rozeti
 export function srcTag(q) {
   if (!q) return '';
-  return q.delayed ? `<span class="delay-tag" title="${esc(t('{src} · yaklaşık 15 dk gecikmeli · {time}', { src: q.source || '', time: timeTR(q.time) }))}">${t('15 dk')}</span>` : '';
+  return q.delayed ? `<span class="delay-tag" title="${esc(t('{src} · yaklaşık 15 dk gecikmeli · {time}', { src: tx(q.source || ''), time: timeTR(q.time) }))}">${t('15 dk')}</span>` : '';
 }
 
 // ── Odak yönetimi (modal · sağ tık menüsü) ────────

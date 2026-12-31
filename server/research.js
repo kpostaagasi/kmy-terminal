@@ -431,7 +431,7 @@ function saveTargets(items) {
 const median = (a) => { const s = [...a].sort((x, y) => x - y); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 
 // Kurum konsensüsü: sembolün görüşleri + özet. Sembol yoksa en çok konuşulan
-// 20 sembolün medyan hedef farkı ("fırsat listesi").
+// 20 sembolün medyan hedef farkı.
 export async function consensus(symbol = null) {
   const sym = symbol ? market.normalize(symbol) : null;
   if (sym) {

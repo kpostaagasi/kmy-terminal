@@ -181,7 +181,13 @@ function markSeen(ids) {
 }
 function badge() { $('#kapBadge').hidden = !unread; $('#kapBadge').textContent = unread; }
 
+const fundOf = (id) => items.find((x) => x.id === Number(id))?.fund || null;
 function askAboutDisclosure(x, content = null) {
+  const fund = x.fund || fundOf(x.id);
+  if (fund) {
+    askAgent(t('{code} fonunun şu KAP bildirimini özetle (id {id}, konu: {subject}). Metni get_kap_detail ile al; ek varsa save_kap_attachment ile indirip Read ile oku. Portföy raporuysa en büyük 10 varlığı paylarıyla tablo yap ve raporun ait olduğu ayı yaz. Fon ya da hisse önerme.', { code: fund, id: x.id, subject: x.subject || '' }));
+    return;
+  }
   askAgent([
     t('Şu KAP bildirimini analiz et (id {id}; tam metin için get_kap_detail aracını kullan):', { id: x.id }),
     t('Şirket: {company} ({stocks})', { company: x.company, stocks: (x.stocks || []).join(', ') }),
@@ -202,7 +208,7 @@ function openKapAttachment(a, d) {
     src, title: a.name, name: a.name,
     actions: [
       { label: t('Arşive kaydet'), run: async () => { try { const r = await api(`/kap/file/${objId}/save`, { method: 'POST', body: { symbol: sym, name: a.name } }); toast(t('Kaydedildi: {path}', { path: r.path }), 'ok'); } catch (e) { toast(tx(e.message), 'err'); } } },
-      { label: t('Asistanla oku'), run: (m) => { m.close(); askAgent(t('{company} şirketinin KAP bildirim ekini oku: {call} ile arşive indir, pdf-okuma becerisiyle oku; ana bulguları, rakamları (sayfa numarasıyla) ve şirket için önemini özetle.', { company: d.company || sym, call: `save_kap_attachment({ url: "${a.url}", symbol: "${sym}", name: "${a.name}" })` })); } },
+      { label: t('Asistanla oku'), run: (m) => { m.close(); if (fundOf(d.id)) { askAboutDisclosure({ id: d.id, subject: d.title }); return; } askAgent(t('{company} şirketinin KAP bildirim ekini oku: {call} ile arşive indir, pdf-okuma becerisiyle oku; ana bulguları, rakamları (sayfa numarasıyla) ve şirket için önemini özetle.', { company: d.company || sym, call: `save_kap_attachment({ url: "${a.url}", symbol: "${sym}", name: "${a.name}" })` })); } },
     ],
   });
 }
@@ -254,12 +260,12 @@ $('#kAsk').onclick = () => askAgent(f.scope === 'symbol'
   ? t('{symbol} için son {days} günün KAP bildirimlerini tara (get_kap_disclosures); tez değiştirebilecek olanları get_kap_detail ile okuyup önem sırasıyla özetle.', { symbol: f.symbol || state.selected, days: f.days })
   : (ASK_SCOPE[f.scope] || ASK_SCOPE.all)(f.days));
 
-on('kap:filter', (x) => { Object.assign(f, x); $('#kScope').value = f.scope; if (f.scope !== 'symbol') setLock(null); syncView(); load(); });
+on('kap:filter', (x) => { Object.assign(f, x); $('#kScope').value = f.scope; $('#kDays').value = f.days; if (f.scope !== 'symbol') setLock(null); syncView(); load(); });
 on('ws:kap.updated', (m) => {
   if (m.fresh?.length) {
     unread += m.fresh.length; badge();
-    const x = m.fresh[0];
-    toast(`KAP ${SIG_LABEL[x.signal] ? `[${SIG_LABEL[x.signal]}] ` : ''}${x.stocks[0] || ''} — ${x.subject}${m.fresh.length > 1 ? ` (+${m.fresh.length - 1})` : ''}`, '', 8000);
+    const x = m.fresh.find((y) => !m.thesisIds?.includes(y.id)); // Tez Kartı bildirimi ayrıca gelir
+    if (x) toast(`KAP ${SIG_LABEL[x.signal] ? `[${SIG_LABEL[x.signal]}] ` : ''}${x.stocks[0] || ''} — ${x.subject}${m.fresh.length > 1 ? ` (+${m.fresh.length - 1})` : ''}`, '', 8000);
   }
   if (root.classList.contains('active')) load();
 });

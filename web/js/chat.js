@@ -1,5 +1,7 @@
 // AGENT CHAT: Claude / Codex oturumları, akışlı yanıt, katlanan araç grupları, KOMİTE (alt ajan) kartları,
 // izin ve soru kartları, dosya ekleri, eğik çizgi komutları, maliyet / tur / bağlam göstergesi
+import { CHAT_NOTE, TAX_RE, taxNote } from './notes.js';
+import { findClaims } from './uyum.js';
 import { state, on, emit, api, wsCall, $, $$, h, esc, md, num, ago, dateTR, toast, modal, confirmBox, localGet, localSet, sqlDate, timeTR, today, selectSymbol } from './core.js';
 import { chatPermMode, selectChatPerm } from './chat-perm.js';
 import { t, tx, lang } from './i18n.js';
@@ -23,6 +25,7 @@ root.innerHTML = `
     </div>
     <div id="findList" class="table-wrap" style="max-height:260px;border-top:1px solid var(--line)"></div>
   </div>
+  <details class="spk-note chat-note" id="chatNote" open><summary><b>${t('Yasal Uyarı')}</b> <span class="dim">${t('yatırım danışmanlığı değildir')}</span></summary><div>${t(CHAT_NOTE)} <button class="ghost xs" id="chatNoteOk">${t('Okudum')}</button></div></details>
   <div class="chat-log" id="chatLog" aria-live="polite"></div>
   <div class="chat-foot" id="chatFoot">
     <div class="slash" id="slash" hidden></div>
@@ -85,12 +88,12 @@ const TOOL_LABELS = {
   Glob: 'Dosya aranıyor', Grep: 'İçerik aranıyor', Bash: 'Komut çalıştırılıyor', shell: 'Komut çalıştırılıyor', WebSearch: 'Web araması', WebFetch: 'Web sayfası alınıyor',
   Task: 'Alt asistan başlatılıyor', Agent: 'Alt asistan başlatılıyor', TodoWrite: 'Görev listesi güncelleniyor', Skill: 'Beceri yükleniyor', ToolSearch: 'Araç aranıyor',
   AskUserQuestion: 'Soru soruluyor', ExitPlanMode: 'Plan hazırlandı',
-  get_quotes: 'Fiyatlar', get_history: 'Fiyat geçmişi', technical_analysis: 'Teknik analiz', signal_scan: 'Sinyal taraması', get_fundamentals: 'Temel veriler',
+  get_quotes: 'Fiyatlar', get_fund_xray: 'Fon röntgeni', get_history: 'Fiyat geçmişi', technical_analysis: 'Teknik analiz', signal_scan: 'Sinyal taraması', get_fundamentals: 'Temel veriler',
   screen_stocks: 'Hisse tarama', get_corporate_actions: 'Temettü / sermaye takvimi', search_symbol: 'Sembol arama', market_overview: 'Piyasa özeti',
   get_dividends_history: 'Temettü geçmişi', get_news: 'Haberler', get_kap_disclosures: 'KAP bildirimleri', get_kap_detail: 'KAP bildirim içeriği',
   get_portfolio: 'Portföy', get_portfolio_risk: 'Portföy riski', get_dividend_report: 'Temettü raporu', get_transactions: 'İşlem geçmişi',
   add_transaction: 'İşlem ekleme', set_manual_price: 'Elle fiyat', get_watchlist: 'İzleme listesi', update_watchlist: 'İzleme listesi güncelleme',
-  save_report: 'Rapor kaydetme',
+  save_report: 'Rapor kaydetme', import_statement: 'Ekstre aktarma',
   get_memory: 'Şirket notu', save_memory: 'Şirket notu kaydetme', save_kap_attachment: 'KAP eki indirme', list_documents: 'Belge arşivi',
   get_broker_reports: 'Kurum raporları', read_broker_report: 'Kurum raporu indirme', get_financial_statements: 'Mali tablolar',
   get_market_news: 'Ekonomi haberleri', get_tcmb_rates: 'TCMB kurları', get_tlref: 'TLREF',
@@ -500,12 +503,18 @@ function assistantBox(e) {
   }
   return el;
 }
+// Uyarı, kmy her açıldığında tam metinle gelir; "Okudum" ile o oturumda tek satıra iner
+$('#chatNote').open = !sessionStorage.getItem('bt.chatNote');
+$('#chatNoteOk').onclick = () => { sessionStorage.setItem('bt.chatNote', '1'); $('#chatNote').open = false; };
 // Hedef fiyat içeren AI yanıtına sabit uyarı (metinde zaten yoksa).
 export const NOT_ADVICE_RE = /hedef fiyat|fiyat hedefi|target price|price target/i;
 export function needsDisclaimer(text) { return NOT_ADVICE_RE.test(text || '') && !/yatırım tavsiyesi değildir|not investment advice/i.test(text || ''); }
 function finalizeAssistant(el, text) {
   $('.md', el).innerHTML = md(text);
-  $('.not-advice', el)?.remove();
+  $$('.not-advice, .tax-note, .claim-note', el).forEach((x) => x.remove());
+  const claims = findClaims(text);
+  if (claims.length) $('.md', el).after(h(`<div class="claim-note" role="note">⚠ ${t('Bu yanıtta kesinlik bildiren ifade var: {s}. Hiçbir getiri garanti değildir.', { s: `“${esc(claims.slice(0, 3).join('”, “'))}”` })}</div>`));
+  if (TAX_RE.test(text || '')) $('.md', el).after(h(taxNote()));
   if (needsDisclaimer(text)) $('.md', el).after(h(`<div class="not-advice muted">⚠️ ${t('Bu bir yatırım tavsiyesi değildir.')}</div>`));
   el.dataset.raw = text;
   requestAnimationFrame(() => {
@@ -817,7 +826,7 @@ function renderEvent(e) {
       const meta = turnHead && $('.who .meta', turnHead);
       if (meta && !meta.dataset.done) { meta.dataset.done = 1; meta.insertAdjacentHTML('beforeend', !paid(e.provider) && !e.cost ? ` · ${esc(provName(e.provider))}` : ` · <span class="up">$${num(e.cost || 0, 2)}</span>`); }
       if (turnLog && !e.replay) { turnLog.cost += e.cost || 0; turnLog.durationMs = e.durationMs || Date.now() - turnLog.start; add(turnSummary(turnLog)); }
-      for (const r of $$('.tool-run', log).slice(-3)) drawRun(r);
+      for (const r of $$('.tool-run:not(.turn-sum)', log).slice(-3)) drawRun(r);
       $$('.sc-live .spinner', log).forEach((x) => x.remove());
       turnHead = null;
       updateStats();
@@ -1051,7 +1060,7 @@ on('ws:agent', (e) => {
     return;
   }
   if (e.type === 'run.start') { running = true; runStart = e.startedAt; showWorking(); return; }
-  if (e.type === 'run.end') { running = false; hideWorking(); for (const r of $$('.tool-run', log).slice(-3)) drawRun(r); finishRun(e.sessionId, ti); return; }
+  if (e.type === 'run.end') { running = false; hideWorking(); for (const r of $$('.tool-run:not(.turn-sum)', log).slice(-3)) drawRun(r); finishRun(e.sessionId, ti); return; }
   if (e.type === 'user') return;
   renderEvent(e);
   if (workingEl) log.append(workingEl);
@@ -1074,6 +1083,9 @@ async function uploadFiles(files) {
     } catch (e) { toast(`${f.name}: ${tx(e.message)}`, 'err'); }
   }
 }
+// Finansal Durum: PDF ekstre sohbete eklenir, mesaj hazır yazılır; göndermek kullanıcıya kalır
+on('chat:attach', async ({ files, text }) => { emit('rtab', 'chat'); await uploadFiles(files); input.value = text; input.dispatchEvent(new Event('input')); input.focus(); });
+on('chat:prefill', (text) => { emit('rtab', 'chat'); input.value = text; input.dispatchEvent(new Event('input')); input.focus(); });
 $('#attachBtn').onclick = () => $('#attachFile').click();
 $('#attachFile').onchange = (e) => { uploadFiles([...e.target.files]); e.target.value = ''; };
 root.addEventListener('dragover', (e) => { if ([...(e.dataTransfer?.types || [])].includes('Files')) { e.preventDefault(); foot.classList.add('drop'); } });

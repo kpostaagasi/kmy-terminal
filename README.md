@@ -16,6 +16,9 @@ Tarayıcıda çalışan arayüz, yerel bir Node sunucusu ve Claude (veya ChatGPT
 - **Analiz ajanı:** 14 beceri ve 4 alt ajanla hisse analizi, DCF, KAP taraması ve portföy analizi. Yazma işlemleri varsayılan olarak onay ister.
 - **Piyasa ekranı:** grafik ve teknik göstergeler, temel veriler, mali tablolar, haberler, KAP bildirimleri ve kurum raporları.
 - **Portföy:** 13 işlem türü, platform ve para birimi bazında pozisyonlar, K/Z, dağılım ve temettü takibi.
+- **Finansal Durum (isteğe bağlı):** gelir, gider, borç, acil fon ve bütçe; banka ekstresi yükleme; yatırıma ayrılabilir tutar.
+- **Disiplin:** Tez Kartı (neden aldım, ne olursa vazgeçerim), haber uyarısı, otopsi ve sanal portföy.
+- **Vergi tahmini:** GİB kurallarıyla stopaj; yurt dışı hissede vergiye esas kazanç ve beyan özeti. Tahmindir, vergi danışmanlığı değildir.
 - **Veri doğruluğu:** her fiyatın yanında kaynak ve gecikme etiketi, ikinci kaynakla çapraz denetim.
 - **Veriler sizde:** her şey tek bir SQLite dosyasında tutulur (bkz. [Gateway](#gateway) › Veri dizini); sunucu yalnızca `127.0.0.1` üzerinde dinler.
 
@@ -65,6 +68,12 @@ Yalnız resmî GitHub Releases sayfasından indirdiğiniz dosyalar için yapın.
 | **DASHBOARD** | Kayan fiyat şeridi (XU100/XU030/XBANK, USD/TL, EUR/TL, gram/ons altın, Brent, BTC, S&P 500), sembol grafiği (1G–TÜMÜ; SMA20/50/200, Bollinger, hacim; RSI/MACD), istatistikler, teknik görünüm, **temel veriler** (F/K, PD/DD, FD/FAVÖK, tahminler), temettü ve sermaye artırımları, Türkçe haberler, sinyal etiketli KAP bildirimleri, **mali tablolar** (8 çeyrek), **kurum raporları**, **ajan notları** ve **şirket belgeleri** kartları, **ekonomi haberleri**, **temettü takvimi**, BIST 100 hareketlileri, piyasa genişliği, sektör ısı haritası, **hisse tarayıcı**, sinyal radarı ve **sinyal geçmiş performansı** (BIST 100, 10 yıl, taban ve XU100 karşılaştırmalı; geçmiş geleceği garanti etmez, yalnız elle hesaplanır), endeksler |
 | **Watchlist** | Fiyat + mini grafik, sürükle-bırak sıralama, sembol arama, klavye gezinme; sağ tık menüsü (grafik, ajan özeti, KAP, işlem ekle) |
 | **Portföy** | Özet (değer, günlük/açık/toplam K/Z, kur farkı, nakit, K/Z katkısı, veri uyarıları); varlıklar (fiyat kaynağı etiketi, elle fiyat, döviz cinsi varlıkta fiyat/kur etkisi); platform bazlı pozisyonlar ve platform × para birimi nakit; 13 işlem türü (transfer ve döviz çevirme dahil; bakiye uyarısı); dağılım (varlık, sektör, para birimi, ülke, platform, HHI, TL dışı pay); temettü (brüt/net, yaklaşan, beklenen, yıl bazında sektör/varlık/ülke kırılımı); risk & performans (TWR, XIRR, CAGR, volatilite, Sharpe, Sortino, Calmar, maks düşüş, beta, devir hızı, aylık ısı haritası, çeyreklik getiri, değer–net yatırılan grafiği, 7 karşılaştırma ölçütü, özel dönem); CSV içe aktarma (sütun eşleştirme, mükerrer satır atlama) ve dışa aktarma, JSON yedek; **kurum hedefi:** Varlıklar'da pozisyon başına medyan hedef fiyata uzaklık ve Özet'te kapsam + ağırlıklı hedef getiri (son 180 gün; rapordan sonra bedelsiz olan hisselerin hedefi sayılmaz); **Dengeleme** (sınıf ve sembol düzeyinde hedef ağırlık, sapma, al/sat önerisi, ek nakitle yalnız alım; emir gönderilmez, tavsiye değildir) |
+| **Portföy: vergi ve yurt dışı** | Tahmini stopaj (`server/tax/`, GİB Geçici 67 Rehberi 2026; FIFO, alış tarihine göre oran), vergi sınıfı seçimi; ABD hisse ve ETF'leri dolar bazında, fiyat ve kur etkisi, NYSE seansı; yurt dışı satışta vergiye esas kazanç (TCMB alış kuru, Yİ-ÜFE maliyet artırımı), temettü beyan sınırı, beyan özeti ve Excel tablosu. Ödenecek vergi hesaplanmaz |
+| **Portföy: getiri ve risk** | Reel (TÜFE) ve dolar bazında getiri; BIST 100, altın, TLREF kıyası; riske katkı, alpha, stres testi; fon röntgeni (içerik, para akışı, ücret, fonların içi dahil dağılım) |
+| **Tez Kartı** | Fikir, dayanak ve vazgeçme koşulu; fiyat alarmı; hisse ve fonda KAP, altında fiyat ve makro sapma uyarısı; sonuçlandırma ve "Nerede yanılıyorum?" özeti; asistana hızlı ya da ayrıntılı eleştiri |
+| **Sanal portföy** | Gerçek fiyatlarla, gerçek portföyden ayrı deneme hesabı; BIST 100, altın ve dolarla kıyas |
+| **Finansal Durum** | Gelir, gider, borç, acil fon, aylık plan (asgari ödeme → faizli borç → acil fon → yatırım); kategori bütçeleri; CSV/XLS/XLSX ekstre yerelde okunur, PDF ve fotoğraf asistana verilir. Ayarlar › Görünüm'den gizlenir |
+| **Makro** | Portföy'ün sağındaki sekme (⌘4): Türkiye ve ABD için 10 gösterge, resmî beklentiler, sapma ve açıklama takvimi; yapay zekâ kullanmaz |
 | **TERMINAL (AGENT CHAT)** | Varsayılan ekran. Claude Agent SDK veya Codex CLI; akışlı yanıt, katlanan araç grupları ("N sn çalıştı ▸ · N araç"), KOMİTE satırı ve alt ajan mesaj kartları ("main → denetci"), izin onayı, soru kartları, görev listesi, PLAN modu, dosya/görsel ekleme, 27 `/` komutu; mesaj kutusunda oturum, model, efor, arka plan işi, MALİYET, TUR ve ctx göstergesi; 4 özel alt ajan, araştırma hafızası, tetikleyici radarı hatırlatması. CHAT / TERMINAL düğmesiyle aynı sekmede gerçek kabuk (xterm.js + node-pty, tek tıkla Claude Code) |
 | **KAP** (sağ panel) | Watchlist / portföy / tüm / sembol kapsamı (şirket bazında 1 yıla kadar); TEZ · YAP · FİN · KUR · DİĞER sinyal filtreleri; bildirim içeriği uygulama içinde; ekler uygulama içi PDF görüntüleyicide, arşive kaydetme; okundu takibi |
 | **RAPORLAR + PDF** (sağ panel) | Kurum raporu akışı (12 aracı kurumun açık raporları; kendi hesabınla indirdiklerin için klasör izleme; filtre, YENİ etiketi, uygulama içi PDF, arşive kaydet, ajanla analiz), ajan raporları, yüklenen kurum raporları (kurum + sembol etiketi), sunum modu, yazdır, indir; rapor PDF sekmesinde açılır (ANALİZ / İNDİR / YENİ SEKMEDE AÇ / KAPAT) |
@@ -119,6 +128,11 @@ claude mcp add borsa -- node "$(pwd)/server/mcp-stdio.js"
 | Ekonomi haberleri | Bloomberg HT, Foreks, AA, Dünya, Ekonomim, TRT Haber, Investing TR (RSS) | 10 dk |
 | Resmi kurlar (işlem günü kuru) | TCMB | günlük |
 | Risksiz faiz | TLREF, Borsa İstanbul | günlük |
+| TÜFE, Yİ-ÜFE, politika faizi, piyasa katılımcıları anketi | TCMB | açıklandıkça |
+| Türkiye işsizlik ve büyüme | TÜİK verisi, OECD üzerinden | açıklandıkça |
+| ABD göstergeleri | BLS, BEA, New York Fed, Federal Reserve | açıklandıkça |
+| ABD beklentileri | Cleveland, Philadelphia ve New York Fed (Cleveland Fed verisi yalnız ticari olmayan kullanıma açıktır) | günlük–üç aylık |
+| Fon içeriği, para akışı, ücret | TEFAS | günlük |
 | Haberler | Google Haberler (Türkçe) | — |
 
 - Her fiyatın yanında kaynak ve gecikme etiketi gösterilir.
@@ -185,7 +199,7 @@ curl -H "Authorization: Bearer $TOKEN" http://127.0.0.1:7420/api/portfolio
 
 ## Test ve denetim
 
-Portföy hesaplarını ve güvenlik sınırlarını doğrulamak için: `npm test` (geçici veritabanında 580 kontrol: portföy 63, güvenlik 19, arama 59, hata senaryoları 28, denetim çekirdeği 86, hedef fiyat 33, sinyal bildirimi 37, takvim 88, radar 13, bölünme düzeltmesi 27, backtest 47, dengeleme 63, yedek uydu 8, fon ayrımı 5, sohbet plan 4; ayrıca koşu kilidi 15 ve hedef kalıcılığı 11 kontrol; gerçek verinize dokunmaz).
+Portföy hesaplarını ve güvenlik sınırlarını doğrulamak için: `npm test` (36 test dosyası; geçici veritabanında çalışır, gerçek verinize dokunmaz). Portföy, vergi, ekstre, makro, uyarı metinleri ve İngilizce çeviriler de denetlenir.
 
 Verinin doğruluğunu canlı kaynaklara karşı denetlemek için: `npm run denetim` (ağ gerekir; `npm test` zincirinde değildir). Döviz (TCMB), gram altın (ons × kur), altın türleri, hisse fiyatı (İş Yatırım), TEFAS fon fiyatı, gecikme etiketleri ve temel oranlar (FAVÖK, net kâr, F/K; mali tablo ham satırlarından yeniden hesap) ikinci bir kaynakla karşılaştırılır. `-- --portfoy` portföy toplamlarını gerçek veritabanının **kopyasında** yeniden toplar; çıktıya tutar yazılmaz. `-- --json` makine okunur çıktı verir. Hisse fiyatı kontrolü seans açıkken atlanır (kapanıştan sonra çalıştırın). Çıkış kodu: 0 temiz, 1 sapma var, 2 hiçbir şey doğrulanamadı. Aynı denetim arayüzde durum çubuğundaki **VERİ** rozetinden de çalıştırılır.
 

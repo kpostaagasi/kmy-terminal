@@ -31,6 +31,10 @@ for (const [symbol, price] of Object.entries(prices)) {
   cachePut(`hist:${symbol}:2y:1d`, barTimes.map((t) => ({ t, o: price, h: price, l: price, c: price, v: 0 })));
 }
 cachePut('tefas:px:TTE:1', barTimes.map((t) => ({ t, c: prices.TTE, name: 'TTE' })));
+// Vergi sınıflandırması için TEFAS fon bilgisi (canlı TEFAS yanıtından, 20.12.2026)
+// TÜFE: 2025-01 … 2026-05, her ay %1 (canlı veri değil)
+cachePut('tcmb:tufe', Array.from({ length: 17 }, (_, i) => ({ month: `${2025 + Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, '0')}`, yearlyPct: 12.68, monthlyPct: 1 })));
+cachePut('tefas:taxinfo:TTE', { title: 'İŞ PORTFÖY BIST TEKNOLOJİ AĞIRLIK SINIRLAMALI ENDEKSİ HİSSE SENEDİ (TL) FONU (HİSSE SENEDİ YOĞUN FON)', category: 'Hisse Senedi Fonu', type: 'F' });
 
 const pf = await import('../server/portfolio.js');
 pf.setManualPrice('CEYREK', prices.CEYREK, '2026-06-15');
@@ -113,16 +117,46 @@ check('AAPL K/Z = fiyat etkisi + kur etkisi', aaplH.pnlPrice + aaplH.pnlFx, aapl
 const usdCash = S.cash.filter((c) => c.currency === 'USD').reduce((a, c) => a + c.valueTRY, 0);
 const hedged = S.holdings.filter((h) => ['AAPL.US', 'CEYREK'].includes(h.symbol)).reduce((a, h) => a + h.value, 0) + usdCash;
 check('TL dışı pay (AAPL + çeyrek + USD nakit)', S.distribution.nonTl.value, hedged);
-// Satış senaryosu: BIST hisselerinde stopaj kesilir, yurt dışı varlık ve fonlarda uygulanmaz
+// Satış senaryosu: tahmini stopaj GİB geçici 67 kurallarıyla, kazanç üzerinden ve FIFO ile (server/tax)
 const sellable = S.holdings.filter((h) => h.value != null);
 for (const h of sellable) {
-  const wantTax = h.sellTaxable ? h.value * 0.1 : 0;
-  check(`${h.symbol} stopaj = değer × oran`, h.sellTax, wantTax, 0.01);
   check(`${h.symbol} satışa çevir (net) = değer − stopaj`, h.sellNet, h.value - h.sellTax, 0.01);
   check(`${h.symbol} satış K/Z = net − maliyet`, h.sellRealized, h.sellNet - h.cost, 0.01);
 }
-check('BIST hissesi stopaja tabi', S.holdings.find((h) => h.symbol === 'THYAO')?.sellTaxable, true);
-check('ABD hissesi stopaja tabi değil', S.holdings.find((h) => h.symbol === 'AAPL.US')?.sellTaxable, false);
+const H_ = (s) => S.holdings.find((h) => h.symbol === s);
+check('BIST payında stopaj %0 (GİB §12.2)', H_('THYAO')?.sellTax, 0);
+check('BIST payı vergi sınıfı', H_('THYAO')?.taxClass === 'bist_share', true);
+check('Hisse senedi yoğun fon (TTE) stopaj 0', H_('TTE')?.sellTax, 0);
+check('TTE vergi sınıfı TEFAS unvanından', H_('TTE')?.taxClass === 'equity_fund', true);
+check('ABD hissesi kapsam dışı', H_('AAPL.US')?.taxClass === 'out_of_scope', true);
+check('Çeyrek altın kapsam dışı', H_('CEYREK')?.taxClass === 'out_of_scope', true);
+check('Vergi sınıfı bilinmeyen varlık yok', S.audit.some((a) => a.code === 'tax_class_unknown'), false);
+// Kullanıcı seçimi: TUPRS'yi MKYO sayalım → (40 × 180) − (40 × 150 + 5) = 1195 kazanç × %10 = 119,5
+pf.setSymbolTaxClass('TUPRS', 'mkyo_share');
+// Kullanıcı seçimi: TTE'yi diğer fon sayalım → alış 2.5.2025 (%15 dönemi): 1000 × (1,5 − 1,2) = 300 × %15 = 45
+pf.setSymbolTaxClass('TTE', 'other_fund', 'reduced');
+const ST = await pf.summary();
+check('Kullanıcı seçimi: MKYO kazancın %10\'u (119,5)', ST.holdings.find((h) => h.symbol === 'TUPRS')?.sellTax, 119.5, 0.01);
+check('Kullanıcı seçimi: diğer fon, alış tarihine göre %15 (45)', ST.holdings.find((h) => h.symbol === 'TTE')?.sellTax, 45, 0.01);
+check('Toplam stopaj = Σ kesinti (kullanıcı seçimiyle)', ST.totals.sellTax, ST.holdings.filter((h) => h.value != null).reduce((a, h) => a + h.sellTax, 0), 0.01);
+// İşlem doğrulama: tarih kaynağı ve valör
+const vt = pf.validateTx({ date: '2026-06-10', type: 'BUY', symbol: 'TTE', asset_type: 'fund', quantity: 1, price: 1, date_source: 'varsayılan', settle_date: '2026-06-12' });
+check('validateTx: varsayılan tarih işareti korunur', vt.date_source === 'varsayılan', true);
+check('validateTx: valör tarihi korunur', vt.settle_date === '2026-06-12', true);
+check('validateTx: bilinmeyen tarih kaynağı yok sayılır', pf.validateTx({ date: '2026-06-10', type: 'BUY', symbol: 'TTE', quantity: 1, price: 1, date_source: 'x' }).date_source === null, true);
+check('valör T+2: cuma alımı salı hesapta (hafta sonu atlanır)', pf.validateTx({ date: '2026-06-12', type: 'BUY', symbol: 'TTE', quantity: 1, price: 1, settle_days: 2 }).settle_date === '2026-06-16', true);
+check('valör T+0: hesaba geçiş tarihi yok (bugün hesapta)', pf.validateTx({ date: '2026-06-12', type: 'BUY', symbol: 'TTE', quantity: 1, price: 1, settle_days: 0 }).settle_date === null, true);
+check('valör T+1: resmî tatil atlanır (18.05 alım → 20.05, 19 Mayıs tatil)', pf.validateTx({ date: '2026-05-18', type: 'BUY', symbol: 'TTE', quantity: 1, price: 1, settle_days: 1 }).settle_date === '2026-05-20', true);
+let settleErr = false; try { pf.validateTx({ date: '2026-06-10', type: 'BUY', symbol: 'TTE', quantity: 1, price: 1, settle_date: '2026-06-01' }); } catch { settleErr = true; }
+check('validateTx: valör işlem tarihinden önce olamaz', settleErr, true);
+// Eski tek oranlı ayar: bildirim çıkar, onaylanınca bir daha çıkmaz (K24)
+db.prepare("INSERT OR REPLACE INTO settings(key, value) VALUES('sellTaxRate', '0.12')").run();
+pf.setSymbolTaxClass('TUPRS', 'mkyo_share');
+check('eski stopaj ayarı bildirimi çıkar', (await pf.summary()).audit.some((a) => a.code === 'tax_legacy_setting'), true);
+pf.clearLegacySellTax();
+check('bildirim onaylanınca kalkar', (await pf.summary()).audit.some((a) => a.code === 'tax_legacy_setting'), false);
+pf.setSymbolTaxClass('TUPRS', null);
+pf.setSymbolTaxClass('TTE', null);
 check('Toplam satışa çevir = Σ net', t.sellNet, sellable.reduce((a, h) => a + h.sellNet, 0), 0.01);
 check('Toplam stopaj = Σ kesinti', t.sellTax, sellable.reduce((a, h) => a + h.sellTax, 0), 0.01);
 const D = await pf.dividendReport();
@@ -137,6 +171,18 @@ const r = M.xirrPct / 100;
 const npv = flows.reduce((a, [d, cf]) => a + cf / (1 + r) ** ((d - flows[0][0]) / 864e5 / 365), 0);
 check('XIRR: nakit akışlarının bugünkü değeri ≈ 0 (TL)', npv, 0, 5);
 console.log(`XIRR %${M.xirrPct?.toFixed(2)} · TWR %${M.totalReturnPct?.toFixed(2)} · CAGR %${M.cagrPct?.toFixed(2)} · seri sonu ${R.end} değer ${last.value.toFixed(2)}`);
+
+// Reel ve dolar bazında getiri
+const RU = R.realUsd.portfolio;
+check('reel getiri TÜFE\'nin son gününde durur', RU.real.through === '2026-05-31' && RU.real.partial, true);
+check('dönem enflasyonu: 2 Ocak 2025 → 31 Mayıs 2026, ayda %1', RU.real.inflationPct, (1.01 ** (16 + 29 / 31) - 1) * 100, 0.001);
+check('reel = (1 + nominal) / (1 + enflasyon) − 1', RU.real.pct, ((1 + RU.real.nominalPct / 100) / (1 + RU.real.inflationPct / 100) - 1) * 100, 1e-6);
+check('kur değişmediyse dolar getirisi = TL getirisi', RU.usd.pct, M.totalReturnPct, 1e-6);
+const RS = await pf.risk({ from: '2025-01-02', to: '2025-09-30' });
+check('kısa dönem testi geçerli: yeterli veri var, 365 günden kısa', RS.enough && RS.days < 365, true);
+check('1 yıldan kısa dönemde yıllık oran yok (CAGR, XIRR, yıllıklandırılmış)', RS.metrics.cagrPct === null && RS.metrics.xirrPct === null && RS.metrics.annualizedPct === null, true);
+check('kısa dönem: oranlar gizlenmez, işaretlenir', RS.metrics.shortPeriod && RS.metrics.sharpe !== null, true);
+check('1 yıldan uzun dönem işaretlenmez', M.shortPeriod, false);
 
 // CSV içe aktarma: aracı kurum başlıkları, elle eşleştirme ve mükerrer satırı atlama
 const csv = 'Emir Tarihi;Yön;Kıymet;Gerçekleşen Adet;Ort. Fiyat;Kom.;Hesap\n03.02.2025;Alış;ASELS;10;60;1;Kurum C\n04.02.2025;Satış;ASELS;5;65;1;Kurum C\n';

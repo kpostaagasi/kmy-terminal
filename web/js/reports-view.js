@@ -1,4 +1,5 @@
 // Sağ panel Raporlar + PDF sekmeleri: kurum raporu akışı, arşiv (ajan + kurum raporları), önizleme
+import { spkTop, spkEnd } from './notes.js';
 import { state, on, emit, api, $, $$, esc, md, dateTR, toast, confirmBox, askAgent, localGet, localSet, modal, debounce, price, pct } from './core.js';
 import { t, tx } from './i18n.js';
 
@@ -6,7 +7,7 @@ const root = $('#rtab-reports');
 const pdf = $('#rtab-pdf');
 const EMPTY_PDF = `<div class="empty" style="margin:auto">${t('Raporlar sekmesinden bir rapor seçin.')}</div>`;
 const ALL_BROKERS = `<option value="">${t('Tüm kurumlar')}</option>`;
-root.innerHTML = `<div class="reports">
+root.innerHTML = `<div class="reports"><div class="rp-note">${spkTop()}</div>
   <div class="report-list">
     <div class="panel-head"><span>${t('Raporlar')}</span><div class="head-actions"><button class="symlock" id="rLock" hidden title="${t('Sembol kipini kaldır')}"><span></span><span class="tab-x">✕</span></button><button class="icon-btn sm" id="rUpload" title="${t('Kurum raporu veya PDF yükle')}">⇪</button><button class="icon-btn sm" id="rRefresh" title="${t('Yenile')}">↻</button></div></div>
     <div class="seg" id="rKind" style="margin:8px 8px 0;display:flex;flex-wrap:wrap"><button data-k="akis" style="flex:1 1 30%" title="${t('Aracı kurumların yeni yayımladığı şirket raporları')}">${t('Akış')}</button><button data-k="konsensus" style="flex:1 1 30%" title="${t('Kurumların hedef fiyat ve tavsiye konsensüsü')}">${t('Konsensüs')}</button><button data-k="all" style="flex:1 1 30%">${t('Arşiv')}</button><button data-k="ajan" style="flex:1 1 30%">${t('Asistan')}</button><button data-k="kurum" style="flex:1 1 30%">${t('Kurum')}</button></div>
@@ -22,7 +23,7 @@ root.innerHTML = `<div class="reports">
     </div>
     <div id="consBox" hidden>
       <div style="padding:8px;display:flex;flex-direction:column;gap:6px">
-        <div class="row" style="gap:6px;flex-wrap:nowrap"><input id="cSym" placeholder="${t('Sembol (boşsa fırsat listesi)')}" style="flex:1;min-width:0" aria-label="${t('Sembol')}"><button class="ghost xs" id="cGo">${t('Getir')}</button></div>
+        <div class="row" style="gap:6px;flex-wrap:nowrap"><input id="cSym" placeholder="${t('Sembol (boşsa en çok konuşulanlar)')}" style="flex:1;min-width:0" aria-label="${t('Sembol')}"><button class="ghost xs" id="cGo">${t('Getir')}</button></div>
       </div>
       <div id="consList"></div>
     </div>
@@ -36,6 +37,7 @@ root.innerHTML = `<div class="reports">
     <div style="padding:8px"><button class="ghost" id="rBrokerAsk" style="width:100%">${t('Kurum görüşlerini asistanla topla')}</button></div>
     </div>
   </div>
+  <div class="rp-note">${spkEnd()}</div>
 </div>`;
 pdf.innerHTML = `<div class="report-view" id="rView">${EMPTY_PDF}</div>`;
 // PDF sekmesi yalnız bir rapor açıkken görünür; Kapat (veya sekmedeki ✕) sekmeyi kaldırır
@@ -217,7 +219,7 @@ function drawFeed() {
 
 // ── Konsensüs ─────────────────────────────
 // Kurumların hedef fiyat/tavsiye tablosu. Sembol girilmezse sunucu en çok
-// konuşulan 20 sembolün fırsat listesini döner.
+// konuşulan 20 sembolü döner.
 let consSort = 'date', consDir = -1, consData = null;
 const RATE_PILL = { AL: 'up', ALDIR: 'up', TUT: '', SAT: 'down' };
 // Kurum görüşü etiketi: AL/SAT yerine hedefe göre artır/azalt dili.
@@ -261,7 +263,7 @@ function drawConsensus() {
 }
 
 function consListHtml(list) {
-  return `<div class="dim" style="font-size:11px;padding:8px 8px 0">${t('En çok konuşulan semboller (fırsat listesi). Sembol yazınca kurum tablosu açılır.')}</div>
+  return `<div class="dim" style="font-size:11px;padding:8px 8px 0">${t('En çok konuşulan semboller. Sembol yazınca kurum tablosu açılır.')}</div>
     <div class="table-wrap"><table class="t cons-t"><thead><tr><th>${t('Sembol')}</th>${th('brokers', t('Kurum'), 'r')}${th('median', t('Medyan hedef'), 'r')}${th('upside', t('Potansiyel'), 'r')}</tr></thead><tbody>
     ${list.map((x) => `<tr class="click" data-s="${esc(x.symbol)}"><td class="mono"><b>${esc(x.symbol)}</b></td><td class="r">${x.brokers}</td><td class="r">${price(x.median)}</td><td class="r ${x.upside > 0 ? 'up' : x.upside < 0 ? 'down' : ''}">${pct(x.upside)}</td></tr>`).join('')}
     </tbody></table></div>`;
@@ -281,7 +283,7 @@ function bindCons() {
 let consTok = 0;
 async function loadConsensus() {
   const sym = $('#cSym').value.trim().toUpperCase();
-  // Fırsat listesindeki sıralama anahtarı kurum tablosunda geçersiz; mod değişince sıfırla
+  // Sembol listesindeki sıralama anahtarı kurum tablosunda geçersiz; mod değişince sıfırla
   if (consSort === 'brokers' || consSort === 'median') { consSort = 'date'; consDir = -1; }
   const tok = ++consTok;
   $('#consList').innerHTML = '<div class="skeleton" style="height:140px;margin:8px"></div>';

@@ -2,6 +2,108 @@
 
 ## Yayımlanmamış
 
+### Eklenen
+- Vergi kural motoru (`server/tax/`): GİB Geçici 67. Madde Rehberi (2026) kurallarıyla kazanç üzerinden, FIFO lotlu stopaj tahmini; fonlarda alış tarihine göre oran, TEFAS unvan/kategori/tipine göre vergi sınıfı. Kurallar kaynak ve doğrulama durumuyla `rules-tr.json` içinde.
+
+### Düzeltilen
+- "Bugün satarsam" stopajı artık GİB kurallarıyla tahmin ediliyor: BIST paylarında %0 (önceden satış tutarının %10'u kesiliyordu), fonlarda kazanç üzerinden ve alış tarihine göre oran (önceden fonlar muaf sayılıyordu), MKYO paylarında kazancın %10'u. Matrah satış tutarı değil kazanç; lotlar FIFO ile ve her aracı kurum için ayrı.
+- Dengeleme önerisindeki kısmi satış vergisi FIFO ile hesaplanıyor (önceden toplam stopaj adede oranlanıyordu).
+- Temettü stopajı yedek değeri %15'e düzeltildi (9286 s. CBK).
+- Tek oranlı "Hisse satış stopajı" ayarı kaldırıldı; farklı bir değer girmiş kullanıcılar denetim panelinde bir kez bilgilendirilir.
+
+### Eklenen (vergi)
+- Fon vergi sınıfı TEFAS'tan (unvan, kategori, fon tipi F/N/M) günde bir kez ve yalnız portföydeki fonlar için alınır. Sınıf belirlenemezse tahmin yapılmaz ve denetim paneline "Vergi sınıfı seç" maddesi düşer.
+- Kullanıcı bir sembol için vergi sınıfını elle seçebilir (`setSymbolTaxClass`); `symbols.tax_class`, `symbols.tax_subtype` ve varsayılan tarihleri işaretlemek için `transactions.date_source` sütunları eklendi.
+- Denetim maddeleri: vergi sınıfı bilinmiyor, alış tarihi varsayıldı, tahmin teyit edilmeli, vergi kuralları güncel olmayabilir.
+- Arayüz: "Tahmini stopaj" etiketi, varlık satırında "teyit edilmeli" / "varsayılan tarih" rozetleri ve "Vergi" düğmesiyle vergi sınıfı seçimi (otomatiğe dönülebilir); satış senaryosunun altında vergi uyarısı ve GİB rehberi bağlantısı. Türkçe ve İngilizce.
+- Fon alışında "Fonun valörü" sorusu (T+0 / T+1 / T+2 …): varsayılan T+0, fon işlem günü hesapta sayılır ve portföyde hemen görünür. T+1 ve sonrası seçilirse hesaba geçiş günü iş günü sayılarak (hafta sonu ve resmî tatiller atlanır) bulunur; formda TEFAS'taki alım valörü (fon profili, `fonProfilBilgiGetir`) ipucu olarak gösterilir, seçim kullanıcıda kalır; vergi için alış tarihi bu gündür ve denetim panelinde "Valör bekleyen alım" bilgisi görünür.
+- Denetim panelindeki vergi maddelerinin düğmeleri ilgili sekmeyi açar; kaldırılan stopaj ayarı bildirimi "Anladım, gizle" ile kalıcı olarak kapanır. Sınıfı bilinmeyen varlıkta vergi sınıfı önceden seçili gelmez.
+- Tarihi değiştirilmeden kaydedilen fon alışları "varsayılan" etiketi alır; işlemi düzenleyip kaydetmek tarihi doğrular. Kopyalanan işlemde varsayılan ve valör bilgisi taşınmaz.
+
+### Eklenen (enflasyon)
+- Aylık TÜFE verisi TCMB'nin sayfasından anahtarsız alınır (`feeds.tufeHistory`, `GET /api/tufe`) ve iki tarih arasındaki enflasyon hesaplanır (`server/enflasyon.js`). Açıklanmamış aylar tahmin edilmez.
+- Risk sekmesi ve Özet şeridi: reel (TÜFE'den arındırılmış) ve dolar bazında getiri; BIST 100, gram altın, TLREF ve seçili ölçütlerle TL / Reel / Dolar karşılaştırma tablosu. Reel getiri TÜFE'nin açıklandığı son güne kadar hesaplanır ve bu tarih yazılır.
+
+### Eklenen (makro)
+- MAKRO sayfası (Terminal, kısayol 6): Türkiye ve ABD için 10 gösterge ve açıklama takvimi; önceki ve açıklanan değer, sonraki tarih (Türkiye saati), kısa açıklama. Veri TCMB, TÜİK, BLS, BEA ve Fed'den anahtarsız, düz kodla alınır (`GET /api/macro`); yapay zekâ kullanılmaz. Türkiye işsizlik ve büyüme rakamları TÜİK verisidir, OECD üzerinden alınır; OECD gecikirse son rakam dönemiyle kalır ve TÜİK bültenine bağlantı verilir.
+- BLS yayın tarihleri `server/makro.js` içindeki `BLS_DATES` tablosundadır; yılda bir elle yenilenir.
+
+### Eklenen (risk)
+- Risk sekmesi: alpha (yıllık), enflasyona göre Sharpe ve varlıkların riske katkısı (bugünkü paylar, son 52 hafta; yeterli geçmişi olmayan varlık ayrıca listelenir).
+- Risk sekmesi: stres testi. Hazır senaryolar (dolar +%20, BIST −%30, faiz +5 puan) ve değiştirilebilir yüzdeler (`GET /api/portfolio/stress`). Türü ya da betası belirlenemeyen varlık hesaplanmaz, ayrıca listelenir.
+- 1 yıldan kısa dönemde Sharpe, Sortino, Calmar ve alpha "kısa dönem, yanıltıcı olabilir" uyarısıyla gösterilir.
+
+### Eklenen (Finansal Durum)
+- Finansal Durum sekmesi (Portföy'ün sağında, ⌘4): gelir, gider, borç ve acil fon; aylık plan (asgari ödemeler → faizli borç → acil fon → yatırım), borcun biteceği ay ve Dengeleme'ye aktarılabilen "yatırıma ayrılabilir" tutar.
+- Kategori bütçeleri ve harcama takibi; elle harcama ekleme. Düzeltilen satıcı kategorisi hatırlanır.
+- Ekstre yükleme: CSV, XLS ve XLSX yerelde okunur (Garanti BBVA ve İş Bankası hesap hareketleri düzenleri dahil); kendi hesapların arası aktarım seçimi hatırlanır; PDF ve fotoğrafı sohbet asistanı okur (`import_statement`). Hareketler onaylanınca bütçeye girer; mükerrerler atlanır, ekstre toplamıyla fark bildirilir, onayda yüklenen kopya silinir.
+- Ayarlar › Görünüm'den gizlenir; veriler korunur ya da silinir. Tablolar ilk kayıtta oluşur, yedeğe dahildir.
+
+### Eklenen (fon röntgeni)
+- Portföy › Dağılım: fonların içi dahil gerçek dağılım ve her fon için röntgen kartı (içerik, son 4 haftanın net para girişi, yatırımcı sayısı, yönetim ücreti, risk değeri). Terminal'de fon açılınca da görünür. Kaynak TEFAS, günlük.
+- Asistan aracı `get_fund_xray`.
+- KAP paneli fonları da gösterir (fon kodu seçilince; aylık Portföy Dağılım Raporu dahil). Fon kartından raporu asistana okutma ve ortak hisseleri sordurma: mesaj hazır yazılır, kullanıcı gönderir.
+- Terminal › KARŞ: fonlar yan yana (getiri, içerik, ücret, risk, büyüklük, para girişi).
+
+### Eklenen (yurt dışı hisse ve ETF)
+- Portföy › Varlıklar: yurt dışı hisse ve ETF'lerin kendi para birimiyle maliyeti, kâr/zararı, satış kazancı ve net temettüsü; TL kâr/zararın fiyat ve kur etkisi. ABD seans durumu (NYSE tatilleri ve erken kapanışlar dahil) Türkiye saatiyle.
+- "AAPL", "VOO" gibi kodlar artık BIST hissesi ya da TEFAS fonu sayılmaz; ABD karşılığı önerilir. ABD ETF'leri ayrı tür olarak tanınır.
+- Portföy › Yurt dışı vergi: yurt dışı hisse satışlarının vergiye esas kazancı; alış eşleştirmesi, TCMB döviz alış kuru, Yİ-ÜFE maliyet artırımı, yıllık net ve mali müşavir için tablo. Ödenecek vergi hesaplanmaz.
+- Aynı sekmede beyan özeti, yurt dışı temettünün beyan sınırına göre durumu (2025: 18.000 TL, 2026: 22.000 TL) ve yıl sonu görünümü. Kasım–Mart arasında Özet'te hatırlatma.
+
+### Değişen (sekmeler ve uyarı)
+- Makro artık Portföy'ün sağında ayrı sekme (⌘4); Finansal Durum ⌘5 oldu.
+- SPK EK/3 uyarısı sayfanın üstünde "Okudum" düğmesiyle gelir; basınca bütün sayfalarda en alta iner ve hatırlanır.
+
+### Düzeltilen (sohbet)
+- Yanıt bitince özet satırında süre yerine "NaN sn" yazabiliyordu.
+
+### Düzeltilen (ekstre)
+- Az harcamalı ayda kredi kartı ekstresinin harcama ve iadeleri ters okunabiliyordu.
+- Okunamayan ekstrenin kopyası diskte kalıyordu.
+
+### Düzeltilen (testler)
+- macOS'ta `npm test`, depodaki `workspace/` klasörünü kullanıcının uygulama dizinine taşıyordu.
+
+### Düzeltilen (portföy özeti)
+- Yedek geri yüklenince portföy 10 saniye kadar eski hâliyle görünüyordu.
+- İşlemler peş peşe eklenince ekran birkaç saniye eski özeti gösterebiliyordu.
+
+### Düzeltilen (yurt dışı hisse)
+- BRK-B gibi tireli ABD kodları ve başka ülke borsalarındaki hisseler TL kaydediliyor, sahte kâr gösteriyordu. Eski hatalı kayıtlar için uyarı verilir.
+
+### Düzeltilen (İngilizce arayüz)
+- Portföy uyarıları, hata iletileri, fon türleri ve veri kaynakları İngilizce arayüzde Türkçe kalıyordu. Yeni metnin çevirisi unutulursa test uyarır.
+
+### Eklenen (Tez Kartı: fon haberleri)
+- Fon için yazılan Tez Kartı da KAP'ı izler: izahname, içtüzük, strateji, ücret değişikliği, yatırımcı duyurusu, tasfiye ve birleşmede uyarır; rutin raporlarda uyarmaz.
+- Altın kartı: fiyat bir haftada %5 ve üzeri oynarsa, Fed faizi ya da ABD enflasyonu beklentiden sapınca uyarır.
+- Tez otopsisi: kart kapanırken neden seçilebilir; "Nerede yanılıyorum?" en sık nedeni, şans payını, süreyi ve BIST 100 kıyasını sayar; istenirse asistana sorulur.
+- "Bu fikir nasıl çöker?" artık yalnız kmy'deki hazır verilerle hızlı inceleme yapar; rapor okuyan sürüm ayrı düğmede (Ayrıntılı incelet).
+- Düzeltme: hisse bölününce Tez Kartı sahte zarar gösteriyordu.
+
+### Eklenen (Makro beklentileri)
+- Makro: Beklenti sütunu ve açıklanan rakamın beklentiden sapması. Kaynaklar resmî ve anahtarsız: TCMB Piyasa Katılımcıları Anketi, Cleveland Fed, Philadelphia Fed, New York Fed. Yapay zekâ kullanılmaz.
+
+### Değişen (yasal uyarılar)
+- SPK uyarısı (III-37.1 EK/3) Portföy, Finansal Durum, Terminal ve Raporlar'da içerikten önce ve aynı yazı boyutunda gösterilir; ilk açılış onayında da tam metin yer alır.
+- Asistan sohbetinin başında EK/4 uyarısı; vergiden söz eden yanıtların altında vergi uyarısı.
+- Vergi rakamı olan bütün Portföy sekmelerinde vergi uyarısı ve GİB bağlantıları.
+- Getiri vaadi ve abartı kontrolü: arayüz metinleri testle denetlenir, asistan yanıtında geçerse not düşülür, böyle bir rapor kaydedilmez. Kaydedilen rapora yasal uyarı ve hazırlanma zamanı eksikse eklenir.
+- Portföy, SKOR, DEĞER ve KARŞ sayfalarında fiyatların ve temel verilerin tarihi ile kaynağı.
+
+### Eklenen (sanal portföy ve Tez Kartı)
+- Portföy › Sanal portföy: gerçek para olmadan, kmy'nin gördüğü son fiyatla alım satım; BIST 100, gram altın ve dolarla karşılaştırma. Ayrı tablolarda durur, gerçek portföyü etkilemez.
+- Portföy › Tez Kartı: alış nedeni, fikri değiştirecek koşul, isteğe bağlı fiyat alarmı ve gözden geçirme günü, sonuç ve öğrenilen. "Bu fikir nasıl çöker?" sorusu asistana hazır yazılır.
+- Tez Kartı KAP'a bağlı: kartı olan BIST hissesi hakkında TEZ sınıfında yeni bildirim çıkınca bildirim gelir ve kartta uyarı görünür. Aynı haber bir kez bildirilir; kmy kapalıyken çıkanlar açılınca yakalanır.
+- İkisi de yedeğe dahildir; bunları içermeyen eski yedek mevcut kayıtları silmez.
+
+### Düzeltilen (asistan)
+- Sohbette izin verilen yazma araçları (işlem ekleme dahil) ikinci bir izin kapısında reddediliyordu.
+
+### Değişen (getiri)
+- 1 yıldan kısa dönemde yıllık oran (CAGR, XIRR, yıllıklandırılmış getiri) ekranda da asistanda da verilmez.
+
 ### Değişen
 - Geçişli bağımlılıklarda uyumlu yama güncellemeleri: `@hono/node-server` 2.1.6, `hono` 4.13.16 ve `ip-address` 10.7.6.
 - Portföy regresyon testinde canlı fiyatlar yerine sabit tarihli, tutarlı fiyat ve kur verileri kullanıldı; ağ kaynaklı tekrar denemeleri kaldırıldı.

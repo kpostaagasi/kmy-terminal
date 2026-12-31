@@ -118,6 +118,11 @@ CREATE TABLE IF NOT EXISTS analyst_targets (
   UNIQUE(broker, symbol, report_date)
 );
 CREATE INDEX IF NOT EXISTS ix_targets_symbol ON analyst_targets(symbol, report_date DESC);
+-- Sanal portföy (server/sanal-db.js): gerçek işlemlerden tamamen ayrı
+CREATE TABLE IF NOT EXISTS paper_account (id INTEGER PRIMARY KEY CHECK (id = 1), cash REAL NOT NULL, commission REAL NOT NULL DEFAULT 0, started TEXT NOT NULL, bench TEXT);
+CREATE TABLE IF NOT EXISTS paper_trades (id INTEGER PRIMARY KEY AUTOINCREMENT, date TEXT NOT NULL, symbol TEXT NOT NULL, side TEXT NOT NULL, qty REAL NOT NULL, price REAL NOT NULL, currency TEXT NOT NULL DEFAULT 'TRY', fx REAL NOT NULL DEFAULT 1, fee REAL NOT NULL DEFAULT 0, price_time INTEGER, note TEXT);
+-- Tez Kartı (server/tez.js)
+CREATE TABLE IF NOT EXISTS theses (id INTEGER PRIMARY KEY AUTOINCREMENT, symbol TEXT NOT NULL, name TEXT, created TEXT NOT NULL, entry_price REAL, idea TEXT NOT NULL, evidence TEXT, breaks TEXT NOT NULL, break_price REAL, review_date TEXT, alert_id INTEGER, status TEXT NOT NULL DEFAULT 'open', result TEXT, lesson TEXT, closed TEXT, closed_price REAL);
 `);
 
 // Şema göçleri (eski veritabanları için)
@@ -130,6 +135,20 @@ for (const sql of [
   'ALTER TABLE symbols ADD COLUMN manual_price_at TEXT',
   'ALTER TABLE transactions ADD COLUMN tax REAL NOT NULL DEFAULT 0',
   'ALTER TABLE transactions ADD COLUMN other_fee REAL NOT NULL DEFAULT 0',
+  // Vergi motoru: kullanıcının seçtiği vergi sınıfı ve alt türü (server/tax/classify.js)
+  'ALTER TABLE symbols ADD COLUMN tax_class TEXT',
+  'ALTER TABLE symbols ADD COLUMN tax_subtype TEXT',
+  // İşlem tarihi kullanıcı tarafından mı girildi, yoksa varsayıldı mı ('varsayılan'); NULL = kayıt
+  'ALTER TABLE transactions ADD COLUMN date_source TEXT',
+  // Fon alımında valör: payların hesaba geçeceği (iktisap) tarih; NULL = işlem günü hesapta
+  'ALTER TABLE transactions ADD COLUMN settle_date TEXT',
+  // Tez Kartı ↔ KAP: kullanıcının gördüğü ve bildirimi gönderilen son KAP bildirimi
+  'ALTER TABLE theses ADD COLUMN kap_seen INTEGER',
+  'ALTER TABLE theses ADD COLUMN kap_notified INTEGER',
+  // Tez otopsisi: neden yanıldım, aynı sürede BIST 100; ve fiyatların uyarlandığı son bölünmenin tarihi
+  'ALTER TABLE theses ADD COLUMN cause TEXT',
+  'ALTER TABLE theses ADD COLUMN bench_pct REAL',
+  'ALTER TABLE theses ADD COLUMN split_at TEXT',
 ]) {
   try { db.exec(sql); } catch { /* sütun zaten var */ }
 }
@@ -161,7 +180,6 @@ export const DEFAULT_SETTINGS = {
   benchmark: 'XU100',
   benchmarks: ['XU100', 'USDTRY', 'GRAM', 'SPX_TRY', 'BTC_TRY'],
   dividendTaxRate: 0.15,
-  sellTaxRate: 0.10, // BIST hisse satış stopajı (varsayılan %10)
   uiMode: 'chat',
   language: 'auto', // 'auto' (sistem dili) | 'tr' | 'en'
   // Sinyal bildirimi: seans sonrası taramada yeni çıkan sinyaller (server/sinyal.js, signal-watch.js)
@@ -170,6 +188,8 @@ export const DEFAULT_SETTINGS = {
   // Açılışta GitHub'daki son sürümü kontrol edip yeni sürüm varsa haber verir (server/guncelleme.js); hiçbir şey indirmez
   updateCheck: true,
   rebalanceRate: null,
+  // Finansal Durum sekmesi: varsayılan görünür, Ayarlar'dan gizlenir (server/finans-db.js)
+  financeModule: true,
   signalTypes: ['golden', 'death', 'high52', 'low52', 'sma200_up', 'sma200_dn'],
 };
 
@@ -277,13 +297,35 @@ export function tx(fn) {
 // Sütun adları doğrudan SQL'e gömülürse istemci `{"x); DROP TABLE ...;--":1}` ile tabloyu silebilir.
 export const BACKUP_TABLES = ['settings', 'watchlist', 'symbols', 'platforms', 'strategies', 'transactions', 'snapshots', 'schedules', 'rebalance_targets', 'signal_state', 'signal_meta', 'signal_log', 'backtest_result', 'data_health'];
 
+// Finansal Durum tabloları ilk kayıtta oluşur; yedeğe de yalnız varsa girer
+export const FIN_TABLES = ['fin_profile', 'fin_income_sources', 'fin_expenses', 'fin_debts', 'fin_budgets', 'fin_rules', 'fin_batches', 'fin_transactions'];
+export function createFinanceTables() {
+  db.exec(`
+CREATE TABLE IF NOT EXISTS fin_profile (id INTEGER PRIMARY KEY CHECK (id = 1), emergency_target REAL NOT NULL DEFAULT 0, emergency_current REAL NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS fin_income_sources (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, amount REAL NOT NULL, day INTEGER, regular INTEGER NOT NULL DEFAULT 1);
+CREATE TABLE IF NOT EXISTS fin_expenses (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, amount REAL NOT NULL, day INTEGER);
+CREATE TABLE IF NOT EXISTS fin_debts (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, balance REAL NOT NULL, rate REAL NOT NULL DEFAULT 0, min_payment REAL NOT NULL DEFAULT 0, day INTEGER);
+CREATE TABLE IF NOT EXISTS fin_budgets (category TEXT PRIMARY KEY, amount REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS fin_rules (merchant TEXT PRIMARY KEY, category TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS fin_batches (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, file TEXT, duplicates INTEGER NOT NULL DEFAULT 0, skipped INTEGER NOT NULL DEFAULT 0, stated REAL, mismatch REAL);
+CREATE TABLE IF NOT EXISTS fin_transactions (id INTEGER PRIMARY KEY AUTOINCREMENT, date TEXT NOT NULL, description TEXT NOT NULL, amount REAL NOT NULL, kind TEXT NOT NULL, category TEXT, batch_id INTEGER, status TEXT NOT NULL DEFAULT 'ok');
+CREATE INDEX IF NOT EXISTS ix_fin_tx_date ON fin_transactions(date);`);
+}
+// Eski yedeklerde olmayabilir: yoksa mevcut kayıtlara dokunulmaz
+export const EXTRA_TABLES = ['paper_account', 'paper_trades', 'theses'];
+export const backupTables = () => [...BACKUP_TABLES, ...EXTRA_TABLES, ...FIN_TABLES.filter((t) => db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(t))];
+
 export function restoreBackup(tables) {
   if (!tables || typeof tables !== 'object' || Array.isArray(tables)) throw new Error('Geçersiz yedek dosyası');
-  const unknown = Object.keys(tables).filter((k) => !BACKUP_TABLES.includes(k));
+  const unknown = Object.keys(tables).filter((k) => !BACKUP_TABLES.includes(k) && !EXTRA_TABLES.includes(k) && !FIN_TABLES.includes(k));
   if (unknown.length) throw new Error(`Yedek dosyasında bilinmeyen tablo: ${unknown.join(', ')}`);
+  // Yedekte finansal veri yoksa mevcut finansal kayıtlara dokunulmaz
+  const fin = FIN_TABLES.filter((t) => t in tables);
+  const list = [...BACKUP_TABLES, ...EXTRA_TABLES.filter((t) => t in tables), ...fin];
   tx(() => {
-    for (const t of [...BACKUP_TABLES].reverse()) db.exec(`DELETE FROM ${t}`);
-    for (const t of BACKUP_TABLES) {
+    if (fin.length) createFinanceTables();
+    for (const t of [...list].reverse()) db.exec(`DELETE FROM ${t}`);
+    for (const t of list) {
       const rows = tables[t] || [];
       if (!Array.isArray(rows)) throw new Error(`${t} tablosu satır listesi değil`);
       const valid = new Set(db.prepare(`PRAGMA table_info(${t})`).all().map((c) => c.name));
@@ -295,6 +337,8 @@ export function restoreBackup(tables) {
         db.prepare(`INSERT INTO ${t}(${cols.join(',')}) VALUES(${cols.map(() => '?').join(',')})`).run(...cols.map((c) => row[c]));
       }
     }
+    // Alarmlar yedeğe girmez; eski numara başka bir alarmı göstermesin
+    if ('theses' in tables) db.exec('UPDATE theses SET alert_id = NULL');
   });
   return { ok: true };
 }

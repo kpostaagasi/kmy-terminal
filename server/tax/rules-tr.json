@@ -1,0 +1,39 @@
+{
+  "version": "2026.1",
+  "jurisdiction": "TR",
+  "source": {
+    "title": "GİB, G.V.K. Geçici 67'nci Madde Vergi Rehberi",
+    "date": "2026-02",
+    "url": "https://cdn.gib.gov.tr/api/gibportal-file/file/getFileResources?objectKey=arsiv%2Ffileadmin%2Fbeyannamerehberi%2F2026%2F2026_Gecici67.pdf"
+  },
+  "checkedAt": "2026-12-28",
+  "reviewBy": "2027-01-15",
+  "notes": [
+    "Gerçek kişiler için geçici 67 stopaj (tevkifat) tahmini. Matrah: satış bedeli − alış bedeli; alış ve satıştaki komisyon ve BSMV dikkate alınır (§3). Aynı kıymette FIFO (§4).",
+    "Fonlarda oran katılma payının iktisap (alış) tarihine göre belirlenir (§20).",
+    "Yurt dışı hisse, altın, döviz, kripto ve emeklilik (BES) fonları bu motorun kapsamı dışındadır."
+  ],
+  "subtypes": {
+    "reducedExcluded": ["değişken", "karma", "eurobond", "dış borçlanma", "yabancı", "serbest", "döviz"]
+  },
+  "rules": [
+    { "id": "bist-pay", "class": "bist_share", "rate": 0, "ref": "§12.2, §22.1; 2008/14272 BKK", "status": "verified" },
+    { "id": "mkyo-pay", "class": "mkyo_share", "rate": 0.10, "ref": "§22.1", "status": "verified" },
+    { "id": "fon-hisse-yogun", "class": "equity_fund", "rate": 0, "ref": "§20; 2012/3141 BKK", "status": "verified" },
+
+    { "id": "fon-bist51-1y", "class": "fund_bist51", "minHoldDays": 366, "rate": 0, "ref": "§20 (portföyünün sürekli en az %51'i BIST payı, 1 yıldan fazla elde tutulan; TEFAS dışı serbest fonlar hariç)", "status": "verified" },
+    { "id": "fon-bist51-fallback", "class": "fund_bist51", "fallbackClass": "other_fund", "ref": "§20", "status": "verified" },
+
+    { "id": "fon-gyf-gsyf-2y", "class": "gyf_gsyf", "minHoldDays": 731, "rate": 0, "ref": "§20; 4454 CBK", "status": "verified" },
+    { "id": "fon-gyf-gsyf-fallback", "class": "gyf_gsyf", "fallbackClass": "other_fund", "ref": "§20", "status": "verified" },
+
+    { "id": "fon-genel-2020oncesi", "class": "other_fund", "acquiredTo": "2020-12-22", "rate": 0.10, "ref": "2006/10731 BKK genel oran", "status": "unverified" },
+    { "id": "fon-2020-12", "class": "other_fund", "subtype": "reduced", "acquiredFrom": "2020-12-23", "acquiredTo": "2024-04-30", "rate": 0, "ref": "§20; 3321 ve 8002 CBK", "status": "verified" },
+    { "id": "fon-2020-12-haric", "class": "other_fund", "subtype": "excluded", "acquiredFrom": "2020-12-23", "acquiredTo": "2024-04-30", "rate": 0.10, "ref": "§20 (indirimden yararlanamayan fon türleri: genel oran)", "status": "verified" },
+    { "id": "fon-2024-05", "class": "other_fund", "subtype": "reduced", "acquiredFrom": "2024-05-01", "acquiredTo": "2024-10-31", "rate": 0.075, "ref": "§20; 8434 ve 8775 CBK", "status": "verified" },
+    { "id": "fon-2024-05-haric", "class": "other_fund", "subtype": "excluded", "acquiredFrom": "2024-05-01", "acquiredTo": "2024-10-31", "rate": 0.10, "ref": "§20 (indirimden yararlanamayan fon türleri: genel oran)", "status": "verified" },
+    { "id": "fon-2024-11", "class": "other_fund", "acquiredFrom": "2024-11-01", "acquiredTo": "2025-01-31", "rate": 0.10, "ref": "§20; 9075 CBK", "status": "verified" },
+    { "id": "fon-2025-02", "class": "other_fund", "acquiredFrom": "2025-02-01", "acquiredTo": "2025-07-08", "rate": 0.15, "ref": "§20; 9487 CBK", "status": "verified" },
+    { "id": "fon-2025-07", "class": "other_fund", "acquiredFrom": "2025-07-09", "rate": 0.175, "ref": "§20; 10041 CBK", "status": "verified" }
+  ]
+}

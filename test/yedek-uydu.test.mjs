@@ -36,6 +36,15 @@ for (const t of SAT) {
 assert.equal(db.prepare("SELECT key FROM rebalance_targets").get().key, 'THYAO');
 assert.equal(db.prepare("SELECT v FROM signal_meta").get().v, '2026-10-07');
 
+// Geri yükleme sonrası özet önbellekten değil, yeni kayıtlardan gelmeli (rota pf.invalidate çağırır)
+const pf = await import('../server/portfolio.js');
+globalThis.fetch = async () => { throw new Error('ağ yok'); };
+await pf.summary();
+restoreBackup({ ...dump, platforms: [{ id: 1, name: 'A', currency: 'TRY' }], transactions: [{ date: '2025-02-03', symbol: 'MEVDUATX', asset_type: 'other', type: 'BUY', quantity: 5, price: 200, currency: 'TRY', fx_rate: 1, platform_id: 1 }] });
+pf.invalidate();
+assert.equal((await pf.summary()).holdings.length, 1, 'geri yüklenen işlem özette görünmüyor');
+assert.match(fs.readFileSync(new URL('../server/index.js', import.meta.url), 'utf8'), /restoreBackup\(body\.tables\);[^\n]*\n\s*pf\.invalidate\(\)/);
+
 db.close();
 try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* Windows: SQLite dosyası hâlâ açık (EBUSY); geçici dizin kalır */ }
 console.log('ok yedek uydu');

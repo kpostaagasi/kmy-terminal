@@ -1,11 +1,17 @@
 // PORTFÖY görünümü: özet, varlıklar, pozisyonlar & nakit, işlemler, dağılım, temettü, risk, içe aktarma, ayarlar
 import { state, on, emit, api, $, $$, h, esc, num, price, pct, cls, money, dateTR, today, toast, modal, confirmBox, selectSymbol, askAgent, localGet, localSet, css, debounce, timeTR } from './core.js';
 import { baseOptions, makeChart, doughnut, palette } from './charts.js';
+import { spkTop, spkEnd, stampAt, taxNote } from './notes.js';
 import { t, tx, lang, locale } from './i18n.js';
 import { renderRebalance } from './rebalance-view.js';
+import { lookthroughHtml } from './fund-view.js';
+import { foreignHtml } from './foreign-view.js';
+import { renderForeignTax } from './foreign-tax-view.js';
+import { renderPaper } from './paper-view.js';
+import { renderThesis } from './thesis-view.js';
 
 const root = $('#view-portfolio');
-const TABS = [['ozet', t('Özet')], ['varliklar', t('Varlıklar')], ['pozisyonlar', t('Pozisyonlar ve nakit')], ['islemler', t('İşlemler')], ['dagilim', t('Dağılım')], ['dengeleme', t('Dengeleme')], ['temettu', t('Temettü')], ['risk', t('Risk')], ['aktar', t('İçe aktar')], ['ayarlar', t('Ayarlar')]];
+const TABS = [['ozet', t('Özet')], ['varliklar', t('Varlıklar')], ['pozisyonlar', t('Pozisyonlar ve nakit')], ['islemler', t('İşlemler')], ['dagilim', t('Dağılım')], ['dengeleme', t('Dengeleme')], ['temettu', t('Temettü')], ['ydvergi', t('Yurt dışı vergi')], ['risk', t('Risk')], ['tez', t('Tez Kartı')], ['sanal', t('Sanal portföy')], ['aktar', t('İçe aktar')], ['ayarlar', t('Ayarlar')]];
 let tab = localGet('pfTab', 'ozet');
 let data = null;
 let sortKey = localGet('pfSort', 'value'), sortDir = -1;
@@ -21,21 +27,49 @@ const keyLabel = (k) => tx(k);
 const trItems = (items) => (items || []).map((x) => ({ ...x, key: keyLabel(x.key) }));
 
 root.innerHTML = `<div class="subtabs" role="tablist">${TABS.map(([k, l]) => `<button role="tab" data-t="${k}">${l}</button>`).join('')}
-  <span style="flex:1"></span><button class="btn" id="pfAdd" style="margin:5px 0">${t('＋ Yeni işlem')}</button></div><div class="pad" id="pfBody"></div>`;
+  <span style="flex:1"></span><button class="btn" id="pfAdd" style="margin:5px 0">${t('＋ Yeni işlem')}</button></div><div class="pad pf-note" id="pfNote">${spkTop()}<div class="stamp" id="pfStamp"></div></div><div class="pad" id="pfBody"></div><div class="pad pf-note" id="pfTax" hidden>${taxNote()}</div><div class="pad" id="pfEnd">${spkEnd()}</div>`;
+// Yalnız kayıt ve ayar olan sekmelerde yatırım uyarısı, vergi rakamı olmayan sekmelerde vergi uyarısı gösterilmez
+const NO_SPK = ['islemler', 'aktar', 'ayarlar'], TAX_TABS = ['varliklar', 'islemler', 'temettu', 'ydvergi', 'dengeleme', 'risk', 'sanal', 'aktar', 'ayarlar'];
 $('.subtabs', root).addEventListener('click', (e) => { const b = e.target.closest('[data-t]'); if (b) { tab = b.dataset.t; localSet('pfTab', tab); emit('pf:tab', tab); render(); } });
 $('#pfAdd').onclick = () => openTxModal();
 const body = $('#pfBody');
-body.addEventListener('click', (e) => { if (tab === 'varliklar') onHoldingClick(e); });
+body.addEventListener('click', (e) => { const au = e.target.closest('[data-audit]'); if (au) { onAuditClick(au.dataset.audit); return; } if (tab === 'varliklar') onHoldingClick(e); });
 
+// Fiyatların tarihi: tür başına en eski fiyat yazılır; piyasa fiyatı olmayan varlık ayrıca belirtilir
+function stampHtml() {
+  const hs = data?.holdings?.filter((h) => h.value) || [];
+  if (!hs.length) return '';
+  const old = {}, last = [], manual = [];
+  for (const h of hs) {
+    const at = h.priceTime ? new Date(h.priceTime).getTime() : NaN;
+    if (h.priceSource === 'son işlem') last.push(h.symbol);
+    else if (h.priceSource === 'manuel') manual.push(`${h.symbol} (${dateTR(h.priceTime)})`);
+    else if (Number.isFinite(at)) { const k = h.asset_type === 'fund' ? 'fund' : 'other'; old[k] = Math.min(old[k] ?? Infinity, at); }
+  }
+  return [
+    old.other && t('Fiyatlar: {d} itibarıyla ya da daha yeni', { d: stampAt(old.other) }), old.fund && t('fon fiyatları: TEFAS, {d}', { d: dateTR(old.fund) }),
+    manual.length && t('elle girilen: {s}', { s: esc(manual.join(', ')) }), last.length && `<b>${t('piyasa fiyatı yok, son işlem fiyatı kullanıldı: {s}', { s: esc(last.join(', ')) })}</b>`,
+  ].filter(Boolean).join(' · ');
+}
+let loadNo = 0;
 async function load() {
-  try { data = await api('/portfolio'); } catch (e) { data = null; toast(tx(e.message), 'err'); }
+  const no = ++loadNo; // peş peşe yenilemede geç gelen eski yanıt yenisinin üstüne yazılmasın
+  let d = null;
+  try { d = await api('/portfolio'); } catch (e) { if (no === loadNo) toast(tx(e.message), 'err'); }
+  if (no !== loadNo) return;
+  data = d;
   render();
 }
 
+on('pf:go', (k) => goTab(k));
+const goTab = (k) => { tab = k; localSet('pfTab', tab); emit('pf:tab', tab); render(); };
 function render() {
+  if (!TABS.some(([k]) => k === tab)) tab = 'ozet'; // kaldırılmış sekme adı saklı kalmış olabilir
   $$('.subtabs [data-t]', root).forEach((b) => b.classList.toggle('active', b.dataset.t === tab));
+  $('#pfStamp').innerHTML = stampHtml();
+  $('#pfNote').hidden = $('#pfEnd').hidden = NO_SPK.includes(tab); $('#pfTax').hidden = !TAX_TABS.includes(tab);
   const scroll = root.scrollTop;
-  const fn = { ozet: renderSummary, varliklar: renderHoldings, pozisyonlar: renderPositions, islemler: renderTx, dagilim: renderDist, temettu: renderDiv, dengeleme: () => renderRebalance(body, () => tab === 'dengeleme'), risk: renderRisk, aktar: renderImport, ayarlar: renderSettings }[tab];
+  const fn = { ozet: renderSummary, varliklar: renderHoldings, pozisyonlar: renderPositions, islemler: renderTx, dagilim: renderDist, temettu: renderDiv, ydvergi: () => renderForeignTax(body, () => tab === 'ydvergi'), dengeleme: () => renderRebalance(body, () => tab === 'dengeleme'), risk: renderRisk, tez: () => renderThesis(body, () => tab === 'tez'), sanal: () => renderPaper(body, () => tab === 'sanal'), aktar: renderImport, ayarlar: renderSettings }[tab];
   Promise.resolve(fn()).then(() => { root.scrollTop = scroll; });
 }
 
@@ -73,10 +107,17 @@ function warningsHtml() {
 }
 const SEV_ICON = { kritik: '🔴', uyari: '⚠️', bilgi: 'ℹ️' };
 const SEV_CLS = { kritik: 'down', uyari: '', bilgi: 'dim' };
+// Vergi denetim maddelerinin düğmeleri: ilgili sekmeyi açar; 'ack' bildirimi kalıcı olarak kapatır
+const AUDIT_GO = { tax_class_unknown: 'varliklar', tax_assumed_date: 'islemler', pending_settlement: 'islemler', foreign_tax: 'ydvergi', tax_legacy_setting: 'ack' };
+async function onAuditClick(code) {
+  const go = AUDIT_GO[code];
+  if (go === 'ack') { try { await api('/settings/legacy-sell-tax', { method: 'DELETE' }); } catch (e) { toast(tx(e.message), 'err'); } return; }
+  if (go) $(`.subtabs [data-t="${go}"]`, root)?.click();
+}
 function auditHtml() {
   const a = data?.audit || [];
   if (!a.length) return '';
-  return `<div class="card warn" style="margin-bottom:12px"><b>${t('Bütünlük denetimi')}</b>${a.map((x) => `<div class="${SEV_CLS[x.severity] || ''}">${SEV_ICON[x.severity] || '⚠'} <b>${esc(tx(x.title))}</b> — ${esc(tx(x.detail))}${x.action ? ` <span class="ghost">${esc(t(x.action))}</span>` : ''}</div>`).join('')}</div>`;
+  return `<div class="card warn" style="margin-bottom:12px"><b>${t('Bütünlük denetimi')}</b>${a.map((x) => `<div class="${SEV_CLS[x.severity] || ''}">${SEV_ICON[x.severity] || '⚠'} <b>${esc(tx(x.title))}</b> — ${esc(tx(x.detail))}${x.action ? (AUDIT_GO[x.code] ? ` <button class="ghost" data-audit="${esc(x.code)}">${esc(t(x.action))}</button>` : ` <span class="ghost">${esc(t(x.action))}</span>`) : ''}</div>`).join('')}</div>`;
 }
 
 // ── Özet ─────────────────────────────────────────
@@ -97,8 +138,9 @@ function renderSummary() {
     ${kpi(t('Temettü ve faiz'), money(tot.dividends + tot.interest), `${t('temettü {d} · faiz {i}', { d: money(tot.dividends), i: money(tot.interest) })}${tot.staking ? ` · staking ${money(tot.staking)}` : ''}`)}
     ${kpi(t('Kur farkı'), money(tot.kurFarki), t('gerçekleşen {r} · açık {u}', { r: money(tot.fxRealized), u: money(tot.fxUnrealized) }), cls(tot.kurFarki), t('Yabancı para nakdin TL karşılığındaki değişim'))}
   </div>
-  <div class="card strip" style="margin-top:12px" title="${esc(t('Tüm pozisyonlar bugünkü fiyattan satılırsa eline geçecek tutar (stopaj sonrası).'))}">
-    <b>${t('Bugün hepsini satarsan')}</b> · ${t('net {n}', { n: money(tot.sellNet) })} · ${t('stopaj kesintisi {n}', { n: money(tot.sellTax) })} · <span class="${cls(tot.sellRealized)}">${t('kâr/zarar {n}', { n: money(tot.sellRealized) })}</span>
+  <div class="card strip" style="margin-top:12px" title="${esc(t('Tüm pozisyonlar bugünkü fiyattan satılırsa eline geçecek tutar (tahmini stopaj sonrası). Stopaj kazanç üzerinden, ilk alınan ilk satılır (FIFO) yöntemiyle ve GİB kurallarına göre tahmin edilir.'))}">
+    <b>${t('Bugün hepsini satarsan')}</b> · ${t('net {n}', { n: money(tot.sellNet) })} · ${t('tahmini stopaj {n}', { n: money(tot.sellTax) })} · <span class="${cls(tot.sellRealized)}">${t('kâr/zarar {n}', { n: money(tot.sellRealized) })}</span>
+    ${taxNote(tot.taxRules)}
   </div>
   ${targetStrip(tot.target)}
   <div class="card strip" id="pfStrip" style="margin-top:12px">${t('Maliyet {v}', { v: money(tot.cost) })} · ${t('Nakit {v}', { v: `${tot.cash == null ? '—' : money(tot.cash)}${cashTip ? ` (${esc(cashTip)})` : ''}` })} · ${t('Pozisyon {n}', { n: tot.positionsCount })} · <span class="dim">${t('Getiri metrikleri hesaplanıyor…')}</span></div>
@@ -108,7 +150,7 @@ function renderSummary() {
   </div>
   <div class="grid g4" style="margin-top:12px">
     <div class="card"><h3>${t('En büyük pozisyonlar')}</h3>${miniTable(data.holdings.slice(0, 6), (x) => `<td class="mono"><b>${esc(x.symbol)}</b></td><td class="r num">${money(x.value)}</td><td class="r num">${num(x.weight, 1)}%</td>`)}</div>
-    <div class="card"><h3>${t('Günün en iyileri ve en kötüleri')}</h3>${miniTable([...data.holdings].filter((x) => x.changePct != null).sort((a, b) => b.changePct - a.changePct).filter((_, i, a) => i < 3 || i >= a.length - 3), (x) => `<td class="mono"><b>${esc(x.symbol)}</b></td><td class="r num ${cls(x.changePct)}">${pct(x.changePct)}</td><td class="r num ${cls(x.dayChange)}">${money(x.dayChange)}</td>`)}</div>
+    <div class="card"><h3>${t('Günün en çok artan ve azalanları')}</h3>${miniTable([...data.holdings].filter((x) => x.changePct != null).sort((a, b) => b.changePct - a.changePct).filter((_, i, a) => i < 3 || i >= a.length - 3), (x) => `<td class="mono"><b>${esc(x.symbol)}</b></td><td class="r num ${cls(x.changePct)}">${pct(x.changePct)}</td><td class="r num ${cls(x.dayChange)}">${money(x.dayChange)}</td>`)}</div>
     <div class="card"><h3>${t('K/Z sıralaması')}</h3>${miniTable([...data.holdings].filter((x) => x.pnl != null).sort((a, b) => b.pnl - a.pnl).filter((_, i, a) => i < 3 || i >= a.length - 3), (x) => `<td class="mono"><b>${esc(x.symbol)}</b></td><td class="r num ${cls(x.pnl)}">${money(x.pnl)}</td><td class="r num ${cls(x.pnlPct)}">${pct(x.pnlPct)}</td>`)}</div>
     <div class="card"><h3 title="${esc(t('Açık pozisyonların toplam K/Z içindeki payı (açık + gerçekleşen + temettü). Kapanmış pozisyonlar listede görünmez ama toplama dahildir.'))}">${t('K/Z katkısı')}</h3>${contributionTable(tot)}</div>
   </div>
@@ -157,8 +199,11 @@ async function perfChart(canvas, mode = 'level', withStrip = false, range = { fr
       const m = r.metrics || {};
       $('#pfStrip').innerHTML = [
         t('Maliyet {v}', { v: money(data.totals.cost) }),
-        m.cagrPct != null ? `CAGR ${pct(m.cagrPct)}` : t('Yıllıklandırılmış {v}', { v: pct(m.annualizedPct) }),
-        t('Para ağırlıklı getiri (XIRR) {v}', { v: `<b class="${cls(m.xirrPct)}">${pct(m.xirrPct)}</b>` }),
+        ...(r.enough ? [t('Getiri (TWR) {v}', { v: `<b class="${cls(m.totalReturnPct)}">${pct(m.totalReturnPct)}</b>` })] : []),
+        ...(r.realUsd?.portfolio?.real ? [`<span title="${esc(realNote(r))}">${t('Reel {v}', { v: `<b class="${cls(r.realUsd.portfolio.real.pct)}">${pct(r.realUsd.portfolio.real.pct)}</b>` })}${r.realUsd.portfolio.real.partial ? ` <span class="dim">(${dateTR(r.realUsd.portfolio.real.through)})</span>` : ''}</span>`] : []),
+        ...(r.realUsd?.portfolio?.usd ? [t('Dolar bazında {v}', { v: `<b class="${cls(r.realUsd.portfolio.usd.pct)}">${pct(r.realUsd.portfolio.usd.pct)}</b>` })] : []),
+        ...(m.cagrPct != null ? [`CAGR ${pct(m.cagrPct)}`] : []),
+        ...(m.xirrPct != null ? [t('Para ağırlıklı getiri (XIRR) {v}', { v: `<b class="${cls(m.xirrPct)}">${pct(m.xirrPct)}</b>` })] : []),
         t('Devir hızı {v}', { v: pct(m.turnoverPct, 0, false) }),
         t('Pozisyon {n}', { n: data.totals.positionsCount }),
         t('Nakit {v}', { v: data.totals.cash == null ? '—' : money(data.totals.cash) }),
@@ -227,11 +272,12 @@ function renderHoldings() {
       <td class="r num">${num(x.qty, x.qty % 1 ? 4 : 0)}</td><td class="r num" title="${esc(t('TL ortalama maliyet: {v} ₺', { v: price(x.avgCost) }))}">${x.currency !== 'TRY' ? `${price(x.avgCostNative)} <span class="dim">${esc(x.currency)}</span>` : price(x.avgCost)}</td><td class="r num" title="${esc(tx(x.priceSource))}${x.priceTime ? ' · ' + (typeof x.priceTime === 'number' ? timeTR(x.priceTime) : x.priceTime) : ''}">${price(x.price)} <span class="dim">${x.currency !== 'TRY' ? esc(x.currency) : ''}</span></td>
       <td class="r num ${cls(x.changePct)}">${pct(x.changePct)}</td>${targetCell(x)}<td class="r num">${money(x.value)}</td>
       <td class="r"><div class="row" style="justify-content:flex-end;gap:6px;flex-wrap:nowrap"><span class="num">${num(x.weight, 1)}%</span><div class="bar" style="width:50px"><i style="width:${Math.min(x.weight, 100)}%"></i></div></div></td>
-      <td class="r num ${cls(x.pnl)}" title="${x.pnlFx != null ? esc(t('Fiyat etkisi {p} · kur etkisi {f}', { p: money(x.pnlPrice), f: money(x.pnlFx) })) : ''}${x.sellNet != null ? esc(t('\n\nBugün satılırsa eline geçen: {n} ({g} brüt', { n: money(x.sellNet), g: money(x.sellGross) }) + (x.sellTax ? ` − ${t('stopaj')} ${money(x.sellTax)}` : t(' · stopaj yok')) + `) → ${t('kâr/zarar')} ${money(x.sellRealized)}`) : ''}">${money(x.pnl)}${x.pnlFx != null ? `<div class="dim" style="font-size:10px">${t('fiyat {p} · kur {f}', { p: money(x.pnlPrice), f: money(x.pnlFx) })}</div>` : ''}${x.sellTax ? `<div class="dim" style="font-size:10px">${t('satışa çevir {n}', { n: money(x.sellNet) })}</div>` : ''}</td><td class="r num ${cls(x.pnlPct)}">${pct(x.pnlPct)}</td>
+      <td class="r num ${cls(x.pnl)}" title="${x.pnlFx != null ? esc(t('Fiyat etkisi {p} · kur etkisi {f}', { p: money(x.pnlPrice), f: money(x.pnlFx) })) : ''}${esc(taxTip(x))}">${money(x.pnl)}${x.pnlFx != null ? `<div class="dim" style="font-size:10px">${t('fiyat {p} · kur {f}', { p: money(x.pnlPrice), f: money(x.pnlFx) })}</div>` : ''}${x.sellTax ? `<div class="dim" style="font-size:10px">${t('satışa çevir {n}', { n: money(x.sellNet) })}</div>` : ''}${taxBadges(x)}</td><td class="r num ${cls(x.pnlPct)}">${pct(x.pnlPct)}</td>
       <td class="r num">${x.dividends ? money(x.dividends) : '—'}</td>
-      <td style="white-space:nowrap"><button class="ghost" data-buy="${esc(x.symbol)}">${t('Al')}</button> <button class="ghost" data-sell="${esc(x.symbol)}">${t('Sat')}</button>${x.priceSource === 'son işlem' || x.priceSource === 'manuel' ? ` <button class="ghost" data-price="${esc(x.symbol)}">${t('Fiyat gir')}</button>` : ''}</td></tr>`).join('')}</tbody>
+      <td style="white-space:nowrap"><button class="ghost" data-buy="${esc(x.symbol)}">${t('Al')}</button> <button class="ghost" data-sell="${esc(x.symbol)}">${t('Sat')}</button>${x.priceSource === 'son işlem' || x.priceSource === 'manuel' ? ` <button class="ghost" data-price="${esc(x.symbol)}">${t('Fiyat gir')}</button>` : ''} <button class="ghost" data-tax="${esc(x.symbol)}" title="${esc(t('Vergi sınıfını gör veya değiştir'))}">${t('Vergi')}</button></td></tr>`).join('')}</tbody>
     <tfoot><tr><td colspan="7">${t('Toplam (nakit hariç)')}</td><td class="r num ${cls(tot.target.weightedUpsidePct)}" title="${esc(targetStripTip(tot.target))}">${tot.target.weightedUpsidePct == null ? '—' : pct(tot.target.weightedUpsidePct, 1)}</td><td class="r num">${money(tot.holdingsValue)}</td><td></td><td class="r num ${cls(tot.unrealized)}">${money(tot.unrealized)}</td><td class="r num ${cls(tot.unrealizedPct)}">${pct(tot.unrealizedPct)}</td><td class="r num">${money(data.holdings.reduce((a, x) => a + x.dividends, 0))}</td><td></td></tr></tfoot>
   </table></div></div>
+  ${foreignHtml(data.foreign)}
   ${data.closed.length ? `<div class="card" style="margin-top:12px"><h3>${t('Kapanmış pozisyonlar')}</h3><table class="t"><thead><tr><th>${t('Sembol')}</th><th class="r">${t('Gerçekleşen K/Z')}</th><th class="r">${t('Temettü')}</th></tr></thead><tbody>${data.closed.map((c) => `<tr class="click" data-s="${esc(c.symbol)}"><td class="mono">${esc(c.symbol)}</td><td class="r num ${cls(c.realized)}">${money(c.realized)}</td><td class="r num">${money(c.dividends)}</td></tr>`).join('')}</tbody></table></div>` : ''}`;
   $$('th[data-k]', body).forEach((th) => th.onclick = () => { if (sortKey === th.dataset.k) sortDir *= -1; else { sortKey = th.dataset.k; sortDir = -1; } localSet('pfSort', sortKey); renderHoldings(); });
   const applyFilter = () => {
@@ -241,12 +287,52 @@ function renderHoldings() {
   $('#hFilter').addEventListener('input', (e) => { holdFilter = e.target.value; applyFilter(); });
   applyFilter();
 }
+// ── Vergi (tahmini stopaj) ───────────────────────
+const TAX_CLASS_LABELS = {
+  bist_share: 'BIST payı (%0)', mkyo_share: 'Menkul kıymet yatırım ortaklığı payı (kazancın %10\'u)',
+  equity_fund: 'Hisse senedi yoğun fon (%0)', fund_bist51: 'Portföyünün en az %51\'i BIST payı olan fon',
+  gyf_gsyf: 'Gayrimenkul / girişim sermayesi yatırım fonu', other_fund: 'Diğer fon (alış tarihine göre oran)',
+  out_of_scope: 'Kapsam dışı (beyanname konusu veya ayrı kural)', unknown: 'Bilinmiyor',
+};
+// Varlık satırının altındaki küçük vergi rozetleri
+function taxBadges(x) {
+  const out = [];
+  if (x.taxClass === 'unknown') out.push(`<button class="ghost" data-tax="${esc(x.symbol)}" style="font-size:10px;padding:0 4px">${t('Vergi sınıfı seç')}</button>`);
+  if (x.taxUnverified && x.sellTax) out.push(`<span class="pill" title="${esc(t('Uygulanan kural birincil kaynakta doğrulanmadı ya da bazı adetlerin alış kaydı yok; aracı kurum dökümüyle karşılaştırın.'))}" style="font-size:9.5px">${t('teyit edilmeli')}</span>`);
+  if (x.taxAssumedDates) out.push(`<span class="pill" title="${esc(t('Alış tarihi girilmediği için ekleme günü esas alındı. İşlemler sekmesinden düzenleyebilirsiniz.'))}" style="font-size:9.5px">${t('varsayılan tarih')}</span>`);
+  return out.length ? `<div style="margin-top:2px">${out.join(' ')}</div>` : '';
+}
+function taxTip(x) {
+  if (x.sellNet == null) return '';
+  const head = t('\n\nBugün satılırsa eline geçen: {n} ({g} brüt', { n: money(x.sellNet), g: money(x.sellGross) });
+  const mid = x.taxClass === 'unknown' ? t(' · vergi sınıfı bilinmiyor, stopaj tahmin edilmedi') : x.sellTax ? ` − ${t('tahmini stopaj')} ${money(x.sellTax)}` : t(' · stopaj yok');
+  return head + mid + `) → ${t('kâr/zarar')} ${money(x.sellRealized)}` + (x.taxReason ? `\n${t('Vergi sınıfı')}: ${tx(x.taxReason)}` : '');
+}
+export function openTaxClassModal(symbol, current = {}) {
+  const opts = Object.entries(TAX_CLASS_LABELS).filter(([k]) => k !== 'unknown');
+  const m = modal({
+    title: t('{s} için vergi sınıfı', { s: symbol }),
+    body: `<p class="muted">${t('Otomatik sınıflandırma (BIST listesi ve TEFAS bilgisi) yanlışsa sınıfı buradan seçin. Seçiminiz otomatik sınıflandırmanın önüne geçer.')}</p>
+      <form class="form-grid" id="taxf"><div class="field" style="grid-column:1/-1"><label>${t('Vergi sınıfı')}</label><select name="cls">${opts.some(([k]) => k === current.taxClass) ? '' : `<option value="" selected disabled>${t('Seçin…')}</option>`}${opts.map(([k, l]) => `<option value="${k}" ${current.taxClass === k ? 'selected' : ''}>${esc(t(l))}</option>`).join('')}</select></div>
+      <div class="field" style="grid-column:1/-1" data-sub><label>${t('Fon türü (indirimli oranlar için)')}</label><select name="sub"><option value="reduced" ${current.taxSubtype !== 'excluded' ? 'selected' : ''}>${t('İndirimli oranlardan yararlanabilir')}</option><option value="excluded" ${current.taxSubtype === 'excluded' ? 'selected' : ''}>${t('Değişken, karma, serbest, eurobond, dış borçlanma, yabancı veya döviz fonu')}</option></select></div></form>
+      ${current.taxReason ? `<p class="dim" style="font-size:11px">${t('Şu anki sınıf')}: ${esc(tx(current.taxReason))}</p>` : ''}${taxNote()}`,
+    footer: `<button class="btn sec" data-auto>${t('Otomatiğe dön')}</button><button class="btn sec" data-close>${t('İptal')}</button><button class="btn" data-save>${t('Kaydet')}</button>`,
+  });
+  const f = $('#taxf', m.el);
+  const syncSub = () => { $('[data-sub]', m.el).hidden = f.cls.value !== 'other_fund'; };
+  f.cls.onchange = syncSub; syncSub();
+  const send = async (body) => { try { await api(`/symbols/${encodeURIComponent(symbol)}/tax`, { method: 'POST', body }); toast(t('Kaydedildi'), 'ok'); m.close(); } catch (e) { toast(tx(e.message), 'err'); } };
+  $('[data-save]', m.el).onclick = () => (!f.cls.value ? toast(t('Önce vergi sınıfını seçin'), 'err') : send({ taxClass: f.cls.value, subtype: f.cls.value === 'other_fund' ? f.sub.value : null }));
+  $('[data-auto]', m.el).onclick = () => send({ taxClass: null });
+}
+
 function onHoldingClick(e) {
-  const s = e.target.closest('[data-sell]'), b = e.target.closest('[data-buy]'), pr = e.target.closest('[data-price]');
+  const s = e.target.closest('[data-sell]'), b = e.target.closest('[data-buy]'), pr = e.target.closest('[data-price]'), tc = e.target.closest('[data-tax]');
   const find = (sym) => data.holdings.find((x) => x.symbol === sym);
   if (s) { const hh = find(s.dataset.sell); return openTxModal({ symbol: hh.symbol, type: 'SELL', quantity: hh.qty, price: hh.price, platform: hh.platforms[0] }); }
   if (b) { const hh = find(b.dataset.buy); return openTxModal({ symbol: hh.symbol, type: 'BUY', price: hh.price, platform: hh.platforms[0] }); }
   if (pr) return openPriceModal(pr.dataset.price, find(pr.dataset.price)?.price);
+  if (tc) return openTaxClassModal(tc.dataset.tax, find(tc.dataset.tax));
   const r = e.target.closest('tr[data-s]'); if (r && !e.target.closest('button')) selectSymbol(r.dataset.s);
 }
 
@@ -310,7 +396,8 @@ async function renderTx() {
       else if (x.type === 'TRANSFER' && !x.symbol) total = x.price * x.fx_rate;
       const pillCls = { BUY: 'up', SELL: 'down', DIVIDEND: 'acc', DRIP: 'acc', DEPOSIT: 'up', WITHDRAW: 'down' }[x.type] || '';
       const extra = x.type === 'TRANSFER' ? ` → ${esc(x.to_platform || '?')}` : x.type === 'FX_CONVERT' ? ` → ${num(x.to_amount, 2)} ${esc(x.to_currency)}` : '';
-      return `<tr><td>${dateTR(x.date)}</td><td><span class="pill ${pillCls}">${esc(tx(T[x.type] || x.type))}</span>${extra}</td><td class="mono"><b>${esc(x.symbol || '—')}</b></td>
+      const dateTags = `${x.date_source === 'varsayılan' ? ` <span class="pill" style="font-size:9.5px" title="${esc(t('Tarih girilmediği için ekleme günü varsayıldı. Doğruysa düzenleyip kaydedin; değilse tarihi düzeltin.'))}">${t('varsayılan')}</span>` : ''}${x.settle_date && x.settle_date > x.date ? ` <span class="pill" style="font-size:9.5px" title="${esc(t('Valör: payların hesaba geçtiği gün'))}">${t('valör {d}', { d: dateTR(x.settle_date) })}</span>` : ''}`;
+      return `<tr><td>${dateTR(x.date)}${dateTags}</td><td><span class="pill ${pillCls}">${esc(tx(T[x.type] || x.type))}</span>${extra}</td><td class="mono"><b>${esc(x.symbol || '—')}</b></td>
         <td class="r num">${amountType ? '' : x.type === 'SPLIT' ? `×${num(x.quantity, 4)}` : num(x.quantity, x.quantity % 1 ? 4 : 0)}</td><td class="r num">${x.type === 'SPLIT' || (x.type === 'TRANSFER' && x.symbol) || (['FREE'].includes(x.type)) ? '' : price(x.price)}</td><td class="r num">${x.fee ? price(x.fee) : ''}</td>
         <td>${esc(x.currency)}</td><td class="r num">${x.currency !== 'TRY' ? num(x.fx_rate, 4) : ''}</td><td class="r num">${total == null ? '' : money(total, 'TRY', 2)}</td>
         <td>${esc(x.platform || '')}</td><td class="muted">${esc(x.strategy || '')}</td><td class="muted" style="max-width:180px;overflow:hidden;text-overflow:ellipsis">${esc(x.notes || '')}</td>
@@ -322,7 +409,7 @@ async function renderTx() {
   $$('#txFilters [name]').forEach((x) => x.addEventListener('input', refilter));
   $('#txMore')?.addEventListener('click', () => { txLimit += 300; renderTx(); });
   $$('[data-edit]', body).forEach((b) => b.onclick = () => openTxModal(txs.find((x) => x.id === Number(b.dataset.edit))));
-  $$('[data-dup]', body).forEach((b) => b.onclick = () => { const { id, ...rest } = txs.find((x) => x.id === Number(b.dataset.dup)); openTxModal({ ...rest, date: today() }); });
+  $$('[data-dup]', body).forEach((b) => b.onclick = () => { const { id, ...rest } = txs.find((x) => x.id === Number(b.dataset.dup)); openTxModal({ ...rest, date_source: null, settle_date: null, date: today() }); });
   $$('[data-del]', body).forEach((b) => b.onclick = async () => {
     if (!(await confirmBox(t('Bu işlem silinsin mi?'), { ok: t('Sil'), danger: true }))) return;
     await api(`/transactions/${b.dataset.del}`, { method: 'DELETE' });
@@ -346,8 +433,13 @@ function renderDist() {
     <div class="card strip" style="margin-bottom:12px" title="${esc(t('Altın, döviz, kripto, emtia, döviz cinsi hisseler ve döviz nakit: TL’nin değer kaybına karşı doğal koruma sağlayan kısım'))}">
       ${t('TL dışı (korunaklı) pay {p}', { p: `<b>${num(d.nonTl?.pct || 0, 1)}%</b>` })} <span class="dim">(${money(d.nonTl?.value || 0)})</span> · ${t('TL varlıklar {p}', { p: `${num(100 - (d.nonTl?.pct || 0), 1)}%` })}
       <div class="bar" style="margin-top:6px;display:flex"><i style="width:${Math.min(d.nonTl?.pct || 0, 100)}%;background:var(--accent)"></i></div></div>
+    <div id="dLook"></div>
     <div class="grid g2">${block('dAsset', t('Varlık sınıfı'), byAsset)}${block('dSector', t('Sektörler'), bySector)}${block('dCur', t('Para birimi maruziyeti'), byCur)}${block('dCountry', t('Ülke / piyasa'), byCountry)}${block('dPlat', t('Platformlar'), d.byPlatform)}</div>
     <div class="card" style="margin-top:12px"><h3>${t('Sembol ağırlıkları')}</h3><div class="chart-box md"><canvas id="dSym"></canvas></div></div>`;
+  if (data.holdings.some((h) => ['fund', 'etf'].includes(h.asset_type))) {
+    $('#dLook').innerHTML = `<div class="card dim" style="margin-bottom:12px">${t('Fonların içeriği TEFAS’tan alınıyor…')}</div>`;
+    api('/portfolio/lookthrough').then((x) => { if ($('#dLook')) $('#dLook').innerHTML = lookthroughHtml(x); }).catch((e) => { if ($('#dLook')) $('#dLook').innerHTML = `<div class="card dim" style="margin-bottom:12px">${esc(tx(e.message))}</div>`; });
+  }
   doughnut($('#dAsset'), byAsset); doughnut($('#dSector'), bySector); doughnut($('#dCur'), byCur); doughnut($('#dCountry'), byCountry); doughnut($('#dPlat'), d.byPlatform);
   const colors = palette();
   makeChart($('#dSym'), { type: 'bar', data: { labels: d.bySymbol.map((x) => keyLabel(x.key)), datasets: [{ label: t('Ağırlık %'), data: d.bySymbol.map((x) => x.pct), backgroundColor: d.bySymbol.map((_, i) => colors[i % colors.length]) }] }, options: baseOptions({ time: false }) });
@@ -397,6 +489,78 @@ async function renderDiv() {
 }
 
 // ── Risk & performans ─────────────────────────────
+// ── Reel (TÜFE) ve dolar bazında getiri ──────────
+function realNote(r) {
+  const p = r.realUsd?.portfolio?.real;
+  if (p) return p.partial ? t('TÜFE {d} tarihine kadar açıklandı', { d: dateTR(p.through) }) : t('TÜFE\'den arındırılmış');
+  return r.realUsd?.tufeLast ? t('bu dönemin TÜFE\'si henüz açıklanmadı') : t('TÜFE verisi alınamadı');
+}
+function realKpis(r) {
+  const o = r.realUsd?.portfolio, re = o?.real, us = o?.usd;
+  return `${kpi(t('Reel getiri'), re ? pct(re.pct) : '—', realNote(r), cls(re?.pct), re ? t('Aynı aralıkta TL getiri {n}, enflasyon {e}. Reel getiri = (1 + getiri) ÷ (1 + enflasyon) − 1. Açıklanmamış aylar için tahmin yapılmaz.', { n: pct(re.nominalPct), e: pct(re.inflationPct) }) : '')}
+      ${kpi(t('Dolar bazında getiri'), us ? pct(us.pct) : '—', us ? t('Dolar/TL {v}', { v: pct(us.usdChangePct) }) : t('kur verisi yok'), cls(us?.pct), t('Dolar bazında getiri = (1 + TL getiri) ÷ (1 + kur artışı) − 1'))}
+      ${kpi(t('Dönem enflasyonu'), re ? pct(re.inflationPct) : '—', re ? t('TÜFE · {from} – {to}', { from: dateTR(re.from), to: dateTR(re.through) }) : realNote(r), '', t('Kaynak: TCMB / TÜİK. Aylık artış ayın günlerine eşit yayılır.'))}`;
+}
+function compareTable(r) {
+  const c = r.realUsd; if (!c) return '';
+  const cell = (v) => `<td class="r num ${cls(v)}">${v == null ? '—' : pct(v)}</td>`;
+  const line = (x, own) => `<tr><td>${own ? '<b>' : ''}${esc(tx(x.label))}${own ? '</b>' : ''}</td>${cell(x.nominalPct)}${cell(x.real?.pct)}${cell(x.usd?.pct)}</tr>`;
+  const re = c.portfolio.real;
+  return `<div class="card"><h3>${t('Karşılaştırma (aynı dönem)')}</h3><div class="table-wrap"><table class="t"><thead><tr><th></th><th class="r">${t('TL')}</th><th class="r">${t('Reel')}</th><th class="r">${t('Dolar')}</th></tr></thead><tbody>${line(c.portfolio, true)}${Object.values(c.compare).map((x) => line(x)).join('')}</tbody></table></div>
+    <div class="dim" style="font-size:11px;margin-top:6px">${re?.partial ? `${t('Reel sütun {d} tarihine kadardır (TÜFE\'nin açıklandığı son ay); TL ve Dolar sütunları dönem sonuna kadardır.', { d: dateTR(re.through) })} ` : ''}${t('Ölçütler vergi ve masraf öncesidir.')}</div></div>`;
+}
+
+// Stres testi: hazır senaryolar + değiştirilebilir yüzdeler. Senaryodur, tahmin değildir
+let stressShock = localGet('pfStress', { usd: 20, bist: 0, rate: 0 });
+const STRESS_LABEL = { usd: t('Dolar +%20'), bist: t('BIST −%30'), rate: t('Faiz +5 puan') };
+const STRESS_PRESET = { usd: { usd: 20, bist: 0, rate: 0 }, bist: { usd: 0, bist: -30, rate: 0 }, rate: { usd: 0, bist: 0, rate: 5 } };
+const stressCard = () => `<div class="card" style="margin-top:12px" id="stCard"><h3>${t('Stres testi: ya şöyle olursa?')}</h3>
+  <div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end">
+    <span class="seg" id="stPre">${Object.entries(STRESS_LABEL).map(([k, l]) => `<button data-p="${k}">${l}</button>`).join('')}</span>
+    ${[['usd', t('Dolar değişimi (%)'), -90, 500], ['bist', t('BIST değişimi (%)'), -90, 300], ['rate', t('Faiz değişimi (puan)'), -50, 100]].map(([k, l, lo, hi]) => `<div class="field" style="width:150px;margin:0"><label>${l}</label><input type="number" step="any" min="${lo}" max="${hi}" data-st="${k}" value="${esc(stressShock[k])}"></div>`).join('')}
+    <button class="btn sec" id="stRun">${t('Hesapla')}</button></div><div id="stOut" style="margin-top:10px"></div></div>`;
+let stressSeq = 0;
+async function runStress() {
+  const out = $('#stOut'); if (!out) return;
+  const my = ++stressSeq;
+  $$('#stPre button').forEach((b) => b.classList.toggle('active', ['usd', 'bist', 'rate'].every((k) => Number(STRESS_PRESET[b.dataset.p][k]) === Number(stressShock[k]))));
+  let r;
+  try { r = await api(`/portfolio/stress?${new URLSearchParams(stressShock)}`); } catch (e) { if (my === stressSeq) out.innerHTML = `<div class="empty">${esc(tx(e.message))}</div>`; return; }
+  if (my !== stressSeq || !out.isConnected) return;
+  const why = (x) => (x.unmodeled ? t('bu senaryodaki etkisi hesaplanmadı') : x.kind === 'fx' ? t('kurla birlikte hareket eder') : x.kind === 'equity' ? (x.beta == null ? t('BIST’e bağlı') : t('BIST %10 oynarsa yaklaşık %{n} oynar', { n: num(x.beta * 10, 1) })) : x.kind === 'bond' ? t('ortalama vade varsayımı {n} yıl', { n: num(x.duration, 1) }) : t('değişmez'));
+  const notes = [
+    r.missing.length ? `⚠ ${t('Etkisi hesaplanamadı, değişmemiş sayıldı: {s}', { s: r.missing.map((x) => `${tx(x.label)} (${money(x.value)})`).join(', ') })}` : '',
+    r.ignored.equityUsd ? t('Kurun şirketlere etkisi (ihracat geliri, döviz borcu) hesaba katılmadı.') : '',
+    r.ignored.equityRate ? t('Faizin hisse, altın ve dövize etkisi hesaplanmaz. Faiz artışı hisseleri genelde baskılar; bunu görmek için BIST değişimini de gir.') : '',
+    r.assumedDuration ? t('Borçlanma araçları fonunda vade gerçek değer değil, varsayımdır.') : '',
+    t('Bu bir senaryodur, tahmin değildir; geçmişteki ilişkiler krizde değişebilir.'),
+  ].filter(Boolean);
+  out.innerHTML = `<div class="row" style="gap:28px;flex-wrap:wrap">${[[t('Bugünkü değer'), money(r.before), ''], [t('Senaryoda değer'), r.nothing ? '—' : money(r.after), ''], [t('Fark'), r.nothing ? t('hesaplanabilen bir etki yok') : `${money(r.change)} (${pct(r.changePct)})`, r.nothing ? 'dim' : cls(r.change)]].map(([l, v, c]) => `<div><div class="dim" style="font-size:11px">${l}</div><div class="num ${c}" style="font-size:18px">${v}</div></div>`).join('')}</div>
+    ${r.rows.length ? `<div class="table-wrap" style="margin-top:8px"><table class="t"><thead><tr><th>${t('Varlık')}</th><th class="r">${t('Değer')}</th><th class="r">${t('Değişim')}</th><th class="r">${t('Fark')}</th><th>${t('Neden?')}</th></tr></thead><tbody>${r.rows.map((x) => `<tr><td>${esc(tx(x.label))}</td><td class="r num">${money(x.value)}</td><td class="r num ${cls(x.changePct)}">${x.unmodeled ? '—' : pct(x.changePct, 1)}</td><td class="r num ${cls(x.change)}">${x.unmodeled ? '—' : money(x.change)}</td><td class="dim">${esc(why(x))}</td></tr>`).join('')}</tbody></table></div>` : ''}
+    ${notes.map((n) => `<div class="dim" style="font-size:11px;margin-top:4px">${esc(n)}</div>`).join('')}`;
+}
+function bindStress() {
+  const read = () => { for (const i of $$('#stCard [data-st]')) stressShock = { ...stressShock, [i.dataset.st]: i.value === '' ? 0 : Number(i.value) }; };
+  const go = () => { localSet('pfStress', stressShock); runStress(); };
+  $('#stPre').onclick = (e) => { const b = e.target.closest('[data-p]'); if (!b) return; stressShock = { ...STRESS_PRESET[b.dataset.p] }; for (const i of $$('#stCard [data-st]')) i.value = stressShock[i.dataset.st]; go(); };
+  $('#stRun').onclick = () => { read(); go(); };
+  $('#stCard').addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('[data-st]')) { read(); go(); } });
+  runStress();
+}
+
+// Riske katkı: hangi varlık portföyü ne kadar oynatıyor
+function contributionCard(r) {
+  const c = r.riskContribution; if (!c) return '';
+  const max = Math.max(1, ...c.rows.map((x) => Math.abs(x.contributionPct)));
+  const line = (x) => `<tr><td>${esc(tx(x.label))}</td><td class="r num">${pct(x.weightPct, 1, false)}</td><td class="r num"><b>${pct(x.contributionPct, 1, false)}</b></td>
+    <td style="width:35%"><div style="height:8px;border-radius:2px;width:${(Math.abs(x.contributionPct) / max) * 100}%;background:${x.contributionPct >= 0 ? 'var(--accent)' : 'var(--up)'}"></div></td></tr>`;
+  return `<div class="card" style="margin-top:12px"><h3>${t('Riske katkı')}</h3>${c.rows.length
+    ? `<div class="table-wrap"><table class="t"><thead><tr><th>${t('Varlık')}</th><th class="r">${t('Portföydeki payı')}</th><th class="r">${t('Riske katkısı')}</th><th></th></tr></thead><tbody>${c.rows.map(line).join('')}</tbody></table></div>`
+    : `<div class="empty">${t('Riske katkı için yeterli fiyat geçmişi yok (en az 26 hafta).')}</div>`}
+    ${c.missing.length ? `<div class="dim" style="font-size:11px;margin-top:6px">⚠ ${t('Yeterli fiyat geçmişi olmadığı için hesaba katılmadı: {s}', { s: esc(c.missing.map((x) => `${tx(x.label)} (${pct(x.weightPct, 1, false)})`).join(', ')) })}</div>` : ''}
+    <div class="dim" style="font-size:11px;margin-top:6px">${c.rows.length ? `${t('Portföyün dalgalanmasının yüzde kaçı hangi varlıktan geliyor. Katkısı payından büyükse o varlık portföyü ağırlığından fazla oynatıyor; eksiyse diğerlerini dengeliyor.')} ${t('Bugünkü paylar ve son {n} haftanın fiyatlarıyla hesaplanır; seçili dönemden etkilenmez.', { n: c.weeks })}${c.limitedBy?.length ? ` ${t('Süreyi kısaltan, geçmişi en kısa varlık: {s}.', { s: esc(c.limitedBy.map((x) => tx(x)).join(', ')) })}` : ''}` : ''}</div></div>`;
+}
+
 async function renderRisk() {
   body.innerHTML = `<div class="card" style="margin-bottom:12px"><div class="row">
       <span class="mini-head" style="margin:0">${t('Dönem')}</span>
@@ -426,15 +590,20 @@ async function renderRisk() {
   if (!r.enough) { rb.innerHTML = `<div class="card empty">${t('Seçili dönem için yeterli veri yok. Risk metrikleri için işlem geçmişi ya da içe aktarılmış geçmiş değerler gerekiyor.')}</div>`; return; }
   const m = r.metrics;
   const f2 = (x) => (x == null ? '—' : num(x, 2));
+  // Kısa dönemde oran gizlenmez, uyarıyla gösterilir
+  const short = (v, sub = '', on = m.shortPeriod) => [sub, v != null && on ? `⚠ ${t('kısa dönem, yanıltıcı olabilir')}` : ''].filter(Boolean).join(' · ');
   rb.innerHTML = `<div class="grid g4">
       ${kpi(t('Toplam getiri (TWR)'), pct(m.totalReturnPct), t('{from} – {to} · {n} gün', { from: dateTR(r.start), to: dateTR(r.end), n: r.days }), cls(m.totalReturnPct), t('Zaman ağırlıklı getiri: para giriş ve çıkışlarının etkisi arındırılır'))}
-      ${kpi(t('Para ağırlıklı getiri (XIRR)'), pct(m.xirrPct), t('yıllık'), cls(m.xirrPct), t('Nakit akışlarının zamanlamasını hesaba katan yıllık iç verim oranı'))}
-      ${kpi('CAGR', m.cagrPct != null ? pct(m.cagrPct) : '—', m.cagrPct != null ? t('yıllık bileşik') : t('1 yıldan kısa · yıllıklandırılmış {v}', { v: pct(m.annualizedPct) }), cls(m.cagrPct))}
+      ${realKpis(r)}
+      ${kpi(t('Para ağırlıklı getiri (XIRR)'), m.xirrPct != null ? pct(m.xirrPct) : '—', r.days >= 365 ? t('yıllık') : t('1 yıldan kısa: yıllık oran gösterilmez'), cls(m.xirrPct), t('Nakit akışlarının zamanlamasını hesaba katan yıllık iç verim oranı'))}
+      ${kpi('CAGR', m.cagrPct != null ? pct(m.cagrPct) : '—', m.cagrPct != null ? t('yıllık bileşik') : t('1 yıldan kısa: yıllık oran gösterilmez'), cls(m.cagrPct))}
       ${kpi(t('Volatilite (yıllık)'), pct(m.volatilityPct, 1, false))}
       ${kpi(t('En büyük düşüş'), pct(m.maxDrawdownPct), t('güncel düşüş {v}', { v: pct(m.currentDrawdownPct) }), 'down')}
-      ${kpi('Sharpe', f2(m.sharpe), m.riskFreeSource?.startsWith('TLREF') ? t('risksiz faiz %{r} (TLREF ort.)', { r: num(m.riskFreeRatePct, 1) }) : t('risksiz faiz %{r}', { r: num(m.riskFreeRatePct, 1) }), '', m.riskFreeSource ? t('Risksiz faiz: {v}', { v: tx(m.riskFreeSource) }) : '')}
-      ${kpi('Sortino', f2(m.sortino))}
-      ${kpi('Calmar', f2(m.calmar))}
+      ${kpi('Sharpe', f2(m.sharpe), short(m.sharpe, m.riskFreeSource?.startsWith('TLREF') ? t('risksiz faiz %{r} (TLREF ort.)', { r: num(m.riskFreeRatePct, 1) }) : t('risksiz faiz %{r}', { r: num(m.riskFreeRatePct, 1) })), '', m.riskFreeSource ? t('Risksiz faiz: {v}', { v: tx(m.riskFreeSource) }) : '')}
+      ${kpi(t('Sharpe (enflasyona göre)'), f2(m.realSharpe), short(m.realSharpe, m.realSharpe == null ? realNote(r) : '', m.realSharpeShort), '', t('Yıllık reel getiri ÷ volatilite. Eksiyse enflasyonun altında kalınmış demektir.'))}
+      ${kpi('Sortino', f2(m.sortino), short(m.sortino))}
+      ${kpi('Calmar', f2(m.calmar), short(m.calmar))}
+      ${kpi(t('Alpha (yıllık)'), pct(m.alphaPct), short(m.alphaPct, t('ölçüt: {v}', { v: esc(tx(r.benchmarks?.[m.benchmark]?.label || m.benchmark || '—')) })), cls(m.alphaPct), t('Alınan piyasa riskinin açıklamadığı getiri. Artıysa portföy, aynı riskteki ölçütten fazla kazandırmış; eksiyse az kazandırmış.'))}
       ${kpi(t('Beta / korelasyon'), `${f2(m.beta)} / ${f2(m.correlation)}`, t('ölçüt: {v}', { v: esc(tx(r.benchmarks?.[m.benchmark]?.label || m.benchmark || '—')) }))}
       ${kpi(t('Devir hızı (yıllık)'), pct(m.turnoverPct, 0, false), t('min(alış, satış) / ort. değer'))}
       ${kpi(t('En iyi / en kötü ay'), `${m.bestMonth ? pct(m.bestMonth.pct, 1) : '—'} / ${m.worstMonth ? pct(m.worstMonth.pct, 1) : '—'}`, `${m.bestMonth?.month || ''} · ${m.worstMonth?.month || ''}`)}
@@ -442,14 +611,17 @@ async function renderRisk() {
     </div>
     <div class="grid g2" style="margin-top:12px">
       <div class="card"><h3>${t('Dönemsel getiri')}</h3><div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(90px,1fr))">${Object.entries(r.periods).map(([k, v]) => `<div class="kpi"><div class="l">${esc(tx(k))}</div><div class="v ${cls(v)}" style="font-size:16px">${pct(v)}</div></div>`).join('')}</div></div>
-      <div class="card"><h3>${t('Karşılaştırma ölçütleri (aynı dönem, TL)')}</h3><table class="t"><tbody><tr><td><b>${t('Portföy (TWR)')}</b></td><td class="r num ${cls(m.totalReturnPct)}"><b>${pct(m.totalReturnPct)}</b></td><td></td></tr>${Object.entries(r.benchmarks || {}).map(([, b]) => `<tr><td>${esc(tx(b.label))}</td><td class="r num ${cls(b.returnPct)}">${pct(b.returnPct)}</td><td class="r num ${cls(m.totalReturnPct - b.returnPct)}" title="${esc(t('Portföy − ölçüt'))}">${b.returnPct != null ? t('{v} fark', { v: pct(m.totalReturnPct - b.returnPct) }) : ''}</td></tr>`).join('')}</tbody></table></div>
+      ${compareTable(r)}
     </div>
     <div class="grid g2" style="margin-top:12px">
       <div class="card"><h3>${t('Büyüme (başlangıç = 100)')} <span class="seg" id="perfMode"><button data-m="level" class="active">${t('Endeks')}</button><button data-m="value">${t('Değer ₺')}</button></span></h3><div class="row" id="rbenchToggles" style="margin-bottom:6px"></div><div class="chart-box md"><canvas id="rPerf"></canvas></div></div>
       <div class="card"><h3>${t('Düşüş')}</h3><div class="chart-box md"><canvas id="rDD"></canvas></div></div>
     </div>
+    ${contributionCard(r)}
+    ${stressCard()}
     <div class="card" style="margin-top:12px"><h3>${t('Aylık getiriler')}</h3><div id="monthly"></div></div>
     <div class="card" style="margin-top:12px"><h3>${t('Çeyreklik getiri (TWR, %)')}</h3><div class="chart-box sm"><canvas id="rQuarter"></canvas></div></div>`;
+  bindStress();
   perfChart($('#rPerf'), 'level', false, riskRange);
   $('#perfMode').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; $$('#perfMode button').forEach((x) => x.classList.toggle('active', x === b)); perfChart($('#rPerf'), b.dataset.m, false, riskRange); };
   makeChart($('#rDD'), { type: 'line', data: { datasets: [{ label: t('Düşüş %'), data: r.drawdown.map((p) => ({ x: p.date, y: p.dd })), borderColor: css('--down'), borderWidth: 1.2, pointRadius: 0, fill: { target: 'origin', below: css('--down') + '22' } }] }, options: baseOptions() });
@@ -600,7 +772,7 @@ async function renderSettings() {
         <div class="field"><label>${t('Risksiz faiz kaynağı (Sharpe / Sortino)')}</label><select id="rfSrc"><option value="tlref">${t('TLREF dönem ortalaması (Borsa İstanbul, otomatik)')}</option><option value="sabit">${t('Sabit oran')}</option></select></div>
         <div class="field"><label>${t('Sabit risksiz faiz (yıllık %)')}</label><input id="rf" type="number" step="0.01"></div>
         <div class="field"><label>${t('Temettü stopajı (%)')}</label><input id="dtax" type="number" step="0.01" value="${(s.dividendTaxRate ?? 0.15) * 100}"></div>
-        <div class="field"><label>${t('Hisse satış stopajı (%)')}</label><input id="stax" type="number" step="0.01" value="${(s.sellTaxRate ?? 0.10) * 100}"></div>
+        <div class="field"><label>${t('Satış stopajı')}</label><div class="muted" style="font-size:12px">${t('Varlık türüne ve alış tarihine göre otomatik tahmin edilir (GİB geçici 67 rehberi). Varlık satırındaki “Vergi” düğmesiyle sınıf değiştirilebilir.')}</div></div>
         <div class="field"><label>${t('Ana karşılaştırma ölçütü (beta)')}</label><select id="bench">${Object.entries(ref.benchmarks).map(([k, v]) => `<option value="${k}" ${k === (s.benchmark || 'XU100') ? 'selected' : ''}>${esc(tx(v))}</option>`).join('')}</select></div>
       </div>
       <div class="mini-head" style="margin-top:10px">${t('Grafikteki karşılaştırma ölçütleri')}</div>
@@ -626,7 +798,7 @@ async function renderSettings() {
   $('#rfSrc').value = s.riskFreeSource || 'tlref';
   $('#calcSave').onclick = async () => {
     const benchmarks = $$('[data-bm]', body).filter((c) => c.checked).map((c) => c.dataset.bm);
-    await api('/settings', { method: 'PUT', body: { riskFreeRate: Number($('#rf').value) / 100, riskFreeSource: $('#rfSrc').value, dividendTaxRate: Number($('#dtax').value) / 100, sellTaxRate: Number($('#stax').value) / 100, benchmark: $('#bench').value, benchmarks } });
+    await api('/settings', { method: 'PUT', body: { riskFreeRate: Number($('#rf').value) / 100, riskFreeSource: $('#rfSrc').value, dividendTaxRate: Number($('#dtax').value) / 100, benchmark: $('#bench').value, benchmarks } });
     riskCache.clear(); toast(t('Kaydedildi'), 'ok');
   };
   $('#pfReset').onclick = () => {
@@ -645,11 +817,12 @@ export async function openTxModal(init = {}) {
     title: editing ? t('İşlemi düzenle') : t('İşlem ekle'),
     body: `<form id="txForm" class="form-grid">
       <div class="field"><label>${t('İşlem türü')}</label><select name="type">${Object.entries(T).map(([k, l]) => `<option value="${k}" ${v.type === k ? 'selected' : ''}>${esc(tx(l))}</option>`).join('')}</select></div>
-      <div class="field"><label>${t('Tarih')}</label><input type="date" name="date" value="${esc(v.date)}" max="${today()}" required></div>
-      <div class="field" data-f="symbol"><label id="symLbl">${t('Sembol')}</label><input name="symbol" value="${esc(v.symbol || '')}" placeholder="${esc(t('THYAO, AAPL.US, GRAM, fon kodu…'))}" autocomplete="off"></div>
+      <div class="field"><label>${t('Tarih')}</label><input type="date" name="date" value="${esc(v.date)}" max="${today()}" required>${v.date_source === 'varsayılan' ? `<div class="dim" style="font-size:10.5px">${t('Bu tarih varsayıldı. Kaydettiğinizde doğrulanmış sayılır.')}</div>` : ''}</div>
+      <div class="field" data-f="symbol"><label id="symLbl">${t('Sembol')}</label><input name="symbol" value="${esc(v.symbol || '')}" placeholder="${esc(t('THYAO, AAPL.US, GRAM, fon kodu…'))}" autocomplete="off"><div id="usHint" style="font-size:12px"></div></div>
       <div class="field" data-f="asset"><label>${t('Varlık sınıfı')}</label><select name="asset_type"><option value="">${t('Otomatik')}</option>${Object.entries(A).map(([k, l]) => `<option value="${k}" ${v.asset_type === k ? 'selected' : ''}>${esc(tx(l))}</option>`).join('')}</select></div>
       <div class="field" data-f="qty"><label id="qtyLbl">${t('Miktar')}</label><input type="number" step="any" name="quantity" value="${v.quantity ?? ''}"></div>
       <div class="field" data-f="price"><label id="priceLbl">${t('Birim fiyat')}</label><input type="number" step="any" name="price" value="${v.price != null ? Math.round(v.price * 1e6) / 1e6 : ''}"></div>
+      <div class="field" data-f="settle"><label>${t('Fonun valörü')}</label><select name="settle_days">${v.settle_date ? `<option value="keep" selected>${t('Kayıtlı: {d} hesaba geçiş', { d: dateTR(v.settle_date) })}</option>` : ''}<option value="0" ${!v.settle_date ? 'selected' : ''}>${t('T+0 · aynı gün')}</option><option value="1">${t('T+1 · 1 iş günü')}</option><option value="2">${t('T+2 · 2 iş günü')}</option><option value="3">T+3</option><option value="4">T+4</option></select><div class="dim" style="font-size:10.5px" id="valorHint">${t('Bilmiyorsanız T+0 kalsın; sonradan düzenleyebilirsiniz.')}</div></div>
       <div class="field" data-f="fee"><label id="feeLbl">${t('Komisyon')}</label><input type="number" step="any" name="fee" value="${v.fee ?? 0}"></div>
       <div class="field" data-f="tax"><label>${t('Stopaj')}</label><input type="number" step="any" name="tax" value="${v.tax ?? 0}"></div>
       <div class="field" data-f="other"><label>${t('BSMV / diğer ücret')}</label><input type="number" step="any" name="other_fee" value="${v.other_fee ?? 0}"></div>
@@ -698,6 +871,9 @@ export async function openTxModal(init = {}) {
     show('cur', ty !== 'SPLIT' && ty !== 'FREE');
     show('fx', ty !== 'SPLIT' && ty !== 'FREE' && (f.currency.value && f.currency.value !== 'TRY'));
     show('toCur', ty === 'FX_CONVERT'); show('toAmt', ty === 'FX_CONVERT'); show('toPlat', ty === 'TRANSFER');
+    // Valör sorusu yalnız fon alışında (K21): cevap verilmezse işlem günü hesaba geçmiş sayılır
+    const fundBuy = ty === 'BUY' && (f.asset_type.value === 'fund' || (!f.asset_type.value && /^[A-Z0-9]{3}$/i.test(f.symbol.value.trim())));
+    show('settle', fundBuy);
     $('#symLbl', f).textContent = ty === 'TRANSFER' ? t('Sembol (nakit için boş bırakın)') : ty === 'INTEREST' ? t('Sembol (isteğe bağlı)') : t('Sembol');
     $('#qtyLbl', f).textContent = ty === 'SPLIT' ? t('Bölünme oranı') : t('Miktar (adet)');
     $('#priceLbl', f).textContent = amount || (ty === 'TRANSFER' && !f.symbol.value) ? (ty === 'DIVIDEND' ? t('Brüt tutar') : ty === 'FX_CONVERT' ? t('Kaynak tutar') : t('Tutar')) : ty === 'STAKING' ? t('Birim değer (isteğe bağlı)') : t('Birim fiyat');
@@ -727,11 +903,47 @@ export async function openTxModal(init = {}) {
   };
   f.addEventListener('input', sync);
   sync();
+  // ABD hissesi: ".US" unutulursa öneri; doğru yazılırsa para birimi USD seçilir ve kur alanı görünür
+  let autoUsd = false;
+  const usHint = async () => {
+    const s = f.symbol.value.trim().toUpperCase(), us = /\.US$|^[A-Z]{1,5}-[A-Z]{1,2}$/.test(s), el = $('#usHint', f);
+    if (us && !f.currency.value) { f.currency.value = 'USD'; autoUsd = true; } else if (!us && autoUsd && f.currency.value === 'USD') { f.currency.value = ''; autoUsd = false; }
+    sync();
+    el.innerHTML = '';
+    if (!/^[A-Z]{1,5}$/.test(s)) return;
+    const r = await api(`/us-hint/${encodeURIComponent(s)}`).catch(() => null);
+    if (!r?.us || f.symbol.value.trim().toUpperCase() !== s) return;
+    el.innerHTML = `${t('BIST ya da TEFAS’ta yok. ABD’deki {n} mi?', { n: `<b>${esc(r.us.name)}</b>` })} <button type="button" class="btn sec">${t('{s} kullan', { s: esc(r.us.symbol) })}</button>`;
+    $('button', el).onclick = () => { f.symbol.value = r.us.symbol; f.symbol.dispatchEvent(new Event('change', { bubbles: true })); };
+  };
+  if (!editing) { f.symbol.addEventListener('change', usHint); if (v.symbol) usHint(); }
   f.symbol.addEventListener('change', async () => {
     if (!f.price.value && f.symbol.value && ['BUY', 'SELL'].includes(f.type.value)) { const q = await api(`/quote/${encodeURIComponent(f.symbol.value)}`).catch(() => null); if (q?.price) { f.price.value = q.price; sync(); } }
   });
+  // TEFAS'taki alım valörünü ipucu olarak göster; seçim kullanıcıda kalır, seçilmezse T+0 (bugün hesapta)
+  let valorFor = '';
+  const valorHint = async () => {
+    const code = f.symbol.value.trim().toUpperCase();
+    const el = $('#valorHint', f);
+    if (!el || $('[data-f=settle]', f).hidden || code === valorFor) return;
+    valorFor = code;
+    const pr = /^[A-Z0-9]{3}$/.test(code) ? await api(`/funds/${encodeURIComponent(code)}/profile`).catch(() => null) : null;
+    if (valorFor !== code) return;
+    el.textContent = pr?.buyValor != null
+      ? t('TEFAS\'a göre bu fonun alım valörü T+{n}. Paylar hesabınıza ne zaman geçti? Seçmezseniz bugün hesapta sayılır (T+0).', { n: pr.buyValor })
+      : t('Bilmiyorsanız T+0 kalsın; sonradan düzenleyebilirsiniz.');
+  };
+  f.addEventListener('change', valorHint);
+  valorHint();
+  // Kullanıcı tarihi hiç değiştirmeden yeni alış kaydederse tarih "varsayılan" işaretlenir (K21)
+  let dateTouched = false;
+  f.date.addEventListener('input', () => { dateTouched = true; });
   $('#txSave', m.el).onclick = async () => {
     const o = Object.fromEntries(new FormData(f));
+    // Valör: yalnız fon alışında sorulur; "keep" kayıtlı hesaba geçiş tarihini korur
+    if ($('[data-f=settle]', f).hidden) delete o.settle_days;
+    else if (o.settle_days === 'keep') { delete o.settle_days; o.settle_date = v.settle_date; }
+    if (!editing && !dateTouched && o.type === 'BUY' && !$('[data-f=settle]', f).hidden && o.date === today()) o.date_source = 'varsayılan';
     for (const k of ['quantity', 'price', 'fee', 'tax', 'other_fee', 'fx_rate', 'to_amount']) o[k] = o[k] === '' || o[k] == null ? undefined : Number(o[k]);
     for (const k of ['currency', 'asset_type', 'to_currency', 'to_platform', 'symbol', 'platform', 'strategy']) if (!o[k]) delete o[k];
     if (o.type !== 'FX_CONVERT') { delete o.to_currency; delete o.to_amount; }

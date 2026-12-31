@@ -1,5 +1,6 @@
 // kmy terminal sunucusu: statik arayüz + REST API + WebSocket (canlı fiyat, ajan, terminal)
 import './boot-redirect.js'; // önce: doğrulanmış yeni sürüm kuruluysa oradan başlar
+import { compareFunds, fundProfile, fundXray, isFundCode } from './funds.js';
 import { apply as updateApply } from './update-apply.js';
 import { appCsp, REPORT_CSP, mintReportToken, verifyReportToken, reportCors } from './web-security.js';
 import { normalizeYoloPatch } from './yolo.js';
@@ -11,7 +12,7 @@ import os from 'node:os';
 import { execFile, spawn } from 'node:child_process';
 import { WebSocketServer } from 'ws';
 import { findModuleFile, ROOT, WEB_DIR, DATA_DIR, WORKSPACE_DIR, REPORTS_DIR } from './paths.js';
-import { db, getSettings, putSettings, restoreBackup, BACKUP_TABLES, cacheStats, cacheClear } from './db.js';
+import { db, getSettings, putSettings, restoreBackup, backupTables, cacheStats, cacheClear } from './db.js';
 import * as market from './market.js';
 import * as kap from './kap.js';
 import * as pf from './portfolio.js';
@@ -26,6 +27,10 @@ import * as universe from './universe.js';
 import * as scheduler from './scheduler.js';
 import * as signalWatch from './signal-watch.js';
 import * as calendarSource from './takvim-kaynak.js';
+import * as macroSource from './makro-kaynak.js';
+import * as finance from './finans-db.js';
+import * as paper from './sanal-db.js';
+import * as thesis from './tez.js';
 import * as dataHealth from './denetim.js';
 import * as backtest from './backtest-run.js';
 import * as rebalance from './dengeleme-kaynak.js';
@@ -182,11 +187,17 @@ route('PUT', '/api/settings', async ({ body }) => { const s = putSettings(normal
 // Piyasa
 route('GET', '/api/quotes', async ({ q }) => market.getQuotes((q.get('symbols') || '').split(',').filter(Boolean)));
 route('GET', '/api/quote/:symbol', async ({ p }) => market.getQuote(p.symbol));
+// TEFAS fon profili (valör, işlem saatleri): işlem penceresinde "Fonun valörü" ipucu için
+route('GET', '/api/funds/compare', async ({ q }) => compareFunds([...new Set((q.get('codes') || '').toUpperCase().split(','))].filter((c) => isFundCode(c) && market.isFund(c)).slice(0, 6)));
+route('GET', '/api/funds/:code/xray', async ({ p }) => { const c = String(p.code).toUpperCase(); return isFundCode(c) && market.isFund(c) ? fundXray(c) : null; });
+route('GET', '/api/portfolio/lookthrough', async () => pf.lookthrough());
+route('GET', '/api/funds/:code/profile', async ({ p }) => (isFundCode(String(p.code).toUpperCase()) ? fundProfile(String(p.code).toUpperCase()) : null));
 route('GET', '/api/history/:symbol', async ({ p, q }) => {
   const bars = await market.getHistory(p.symbol, q.get('range') || '1y', q.get('interval') || undefined);
   return { symbol: market.normalize(p.symbol), bars, indicators: q.get('ind') ? indicatorSeries(bars) : undefined };
 });
 route('GET', '/api/technical/:symbol', async ({ p }) => technicalSummary(await market.getHistory(p.symbol, '2y', '1d')));
+route('GET', '/api/us-hint/:symbol', async ({ p }) => ({ us: await market.usSuggestion(p.symbol) }));
 route('GET', '/api/search', async ({ q }) => market.search(q.get('q')));
 route('GET', '/api/news', async ({ q }) => market.news(q.get('q') || 'Borsa Istanbul'));
 route('GET', '/api/dividends/:symbol', async ({ p }) => market.getDividends(p.symbol));
@@ -204,6 +215,7 @@ route('GET', '/api/rebalance', async ({ q }) => {
   if (!Number.isFinite(extra) || extra < 0) throw new Error('Ek nakit 0 veya pozitif olmalı');
   return rebalance.compute({ extra });
 });
+route('GET', '/api/macro', async () => macroSource.macro());
 route('GET', '/api/calendar', async ({ q }) => calendarSource.calendar({
   scope: q.get('scope') || 'portfolio', from: q.get('from') || null, to: q.get('to') || null,
   kinds: q.get('kinds') ? q.get('kinds').split(',').filter(Boolean) : null,
@@ -285,6 +297,7 @@ route('POST', '/api/research/save', async ({ body }) => { const r = await resear
 // Açık veri: ekonomi haberleri, TCMB kurları, TLREF, mali tablolar
 route('GET', '/api/newsfeed', async ({ q }) => feeds.newsFeed({ symbol: q.get('symbol') || null, q: q.get('q') || null, sources: q.get('sources') ? q.get('sources').split(',') : null, limit: Number(q.get('limit') || 60) }));
 route('GET', '/api/tcmb', async ({ q }) => feeds.tcmbRates(q.get('date') || null));
+route('GET', '/api/tufe', async () => { const rows = await feeds.tufeHistory(); return { last: rows.at(-1), rows: rows.slice(-36), source: 'TCMB / TÜİK' }; });
 route('GET', '/api/tlref', async ({ q }) => ({ stats: await feeds.tlrefStats(q.get('from'), q.get('to')), last: (await feeds.tlrefHistory()).slice(-30) }));
 route('GET', '/api/financials/:symbol', async ({ p, q }) => feeds.financials(p.symbol, Number(q.get('n') || 8)));
 
@@ -306,6 +319,7 @@ route('GET', '/api/documents/file', async ({ q, res }) => {
 // Portföy
 route('GET', '/api/portfolio', async () => pf.summary());
 route('GET', '/api/portfolio/risk', async ({ q }) => pf.risk({ from: q.get('from') || null, to: q.get('to') || null }));
+route('GET', '/api/portfolio/stress', async ({ q }) => pf.stress({ usd: q.get('usd'), bist: q.get('bist'), rate: q.get('rate') }));
 route('GET', '/api/portfolio/reference', async () => pf.reference());
 route('GET', '/api/portfolio/dividends', async () => pf.dividendReport());
 route('GET', '/api/transactions', async ({ q }) => pf.listTransactions({ symbol: q.get('symbol'), type: q.get('type'), platformId: q.get('platform'), strategyId: q.get('strategy'), from: q.get('from'), to: q.get('to'), limit: Number(q.get('limit') || 1000), offset: Number(q.get('offset') || 0) }));
@@ -319,7 +333,10 @@ route('GET', '/api/strategies', async () => pf.listStrategies());
 route('POST', '/api/strategies', async ({ body }) => pf.saveStrategy(body));
 route('DELETE', '/api/strategies/:id', async ({ p }) => { pf.deleteStrategy(Number(p.id)); return { ok: true }; });
 route('POST', '/api/symbols/:symbol', async ({ p, body }) => { pf.setSymbolMeta(p.symbol, body); return { ok: true }; });
-route('GET', '/api/symbols', async () => db.prepare('SELECT * FROM symbols WHERE sector IS NOT NULL OR asset_type IS NOT NULL OR manual_price IS NOT NULL ORDER BY symbol').all());
+route('GET', '/api/symbols', async () => db.prepare('SELECT * FROM symbols WHERE sector IS NOT NULL OR asset_type IS NOT NULL OR manual_price IS NOT NULL OR tax_class IS NOT NULL ORDER BY symbol').all());
+route('DELETE', '/api/settings/legacy-sell-tax', async () => { pf.clearLegacySellTax(); broadcast({ t: 'portfolio.changed' }); return { ok: true }; });
+// Vergi sınıfı seçimi (taxClass null → otomatik sınıflandırmaya dön)
+route('POST', '/api/symbols/:symbol/tax', async ({ p, body }) => { pf.setSymbolTaxClass(p.symbol, body?.taxClass ?? null, body?.subtype ?? null); broadcast({ t: 'portfolio.changed' }); return { ok: true }; });
 route('POST', '/api/symbols/:symbol/price', async ({ p, body }) => { const r = pf.setManualPrice(p.symbol, body.price, body.date); broadcast({ t: 'portfolio.changed' }); return r; });
 route('POST', '/api/import/csv/preview', async ({ body }) => pf.previewCsv(body.text || '', body.mapping || null));
 route('POST', '/api/import/csv/commit', async ({ body }) => { const r = await pf.commitCsv(body.text || '', body.mapping || null); broadcast({ t: 'portfolio.changed' }); return r; });
@@ -330,6 +347,39 @@ route('POST', '/api/portfolio/reset', async ({ body }) => {
   if (body.confirm !== 'SIFIRLA') throw new Error('Onay metni hatalı');
   pf.resetPortfolio(); broadcast({ t: 'portfolio.changed' }); return { ok: true };
 });
+
+// Sanal portföy ve Tez Kartı
+route('GET', '/api/paper', async () => paper.overview());
+route('POST', '/api/paper/start', async ({ body }) => paper.start(body));
+route('POST', '/api/paper/trades', async ({ body }) => paper.trade(body));
+route('POST', '/api/paper/reset', async ({ body }) => { if (body.confirm !== 'SIFIRLA') throw new Error('Onay metni hatalı'); return paper.reset(); });
+route('GET', '/api/theses', async () => thesis.list());
+route('POST', '/api/theses', async ({ body }) => thesis.save(body));
+route('PUT', '/api/theses/:id', async ({ p, body }) => thesis.save(body, Number(p.id)));
+route('POST', '/api/theses/:id/close', async ({ p, body }) => thesis.close(Number(p.id), body));
+route('PUT', '/api/theses/:id/review', async ({ p, body }) => thesis.review(Number(p.id), body));
+route('POST', '/api/theses/:id/seen', async ({ p, body }) => thesis.markSeen(Number(p.id), body.upTo));
+route('DELETE', '/api/theses/:id', async ({ p }) => thesis.remove(Number(p.id)));
+
+// Finansal Durum (Ayarlar'dan gizlenebilir)
+const financeToggle = (st) => { broadcast({ t: 'settings', settings: st }); return { enabled: st.financeModule }; };
+route('POST', '/api/finance/enable', async () => financeToggle(finance.enable()));
+route('POST', '/api/finance/disable', async ({ body }) => {
+  if (body?.wipe && body.confirm !== 'SIL') throw new Error('Onay metni hatalı');
+  return financeToggle(finance.disable({ wipe: !!body?.wipe }));
+});
+route('GET', '/api/finance', async ({ q }) => finance.overview(q.get('month') || null));
+route('PUT', '/api/finance/budgets/:category', async ({ p, body, q }) => { finance.setBudget(p.category, body.amount); return finance.overview(q.get('month') || null); });
+route('POST', '/api/finance/spending', async ({ body }) => finance.overview(finance.addSpending(body)));
+route('PUT', '/api/finance/spending/:id', async ({ p, body, q }) => { finance.updateSpending(Number(p.id), body.set); return finance.overview(q.get('month') || null); });
+route('DELETE', '/api/finance/spending/:id', async ({ p, q }) => { finance.removeSpending(Number(p.id)); return finance.overview(q.get('month') || null); });
+route('POST', '/api/finance/import', async ({ body }) => { try { return finance.importStatement({ path: body.path, type: body.type }); } catch (e) { finance.dropFailed(body.path); throw e; } });
+route('POST', '/api/finance/batches/:id/approve', async ({ p }) => finance.overview(finance.approve(Number(p.id))));
+route('DELETE', '/api/finance/batches/:id', async ({ p }) => { finance.discard(Number(p.id)); return finance.overview(); });
+route('PUT', '/api/finance/profile', async ({ body }) => finance.saveProfile(body));
+route('POST', '/api/finance/items/:kind', async ({ p, body }) => finance.save(p.kind, body));
+route('PUT', '/api/finance/items/:kind/:id', async ({ p, body }) => finance.save(p.kind, body, Number(p.id)));
+route('DELETE', '/api/finance/items/:kind/:id', async ({ p }) => finance.remove(p.kind, Number(p.id)));
 
 // Raporlar
 route('GET', '/api/reports', async () => store.listReports());
@@ -380,15 +430,18 @@ route('POST', '/api/system/restart', async () => restartServer());
 route('GET', '/api/terminals', async () => term.list());
 
 // Yedekleme
+route('GET', '/api/tax/foreign', async () => pf.foreignTax());
+route('GET', '/api/export/yurt-disi-kazanc.csv', async ({ q, res }) => { const y = /^\d{4}$/.exec(q.get('year') || '')?.[0]; send(res, 200, await pf.foreignTaxCsv(y), { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="yurt-disi-kazanc-${y}.csv"` }); return undefined; });
 route('GET', '/api/export/transactions.csv', async ({ res }) => { send(res, 200, pf.exportCsv(), { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="islemler.csv"' }); return undefined; });
 route('GET', '/api/export/backup.json', async ({ res }) => {
   const dump = {};
-  for (const t of BACKUP_TABLES) dump[t] = db.prepare(`SELECT * FROM ${t}`).all();
+  for (const t of backupTables()) dump[t] = db.prepare(`SELECT * FROM ${t}`).all();
   send(res, 200, JSON.stringify({ version: VERSION, exportedAt: new Date().toISOString(), tables: dump }, null, 1), { 'Content-Type': 'application/json', 'Content-Disposition': 'attachment; filename="kmy-terminal-yedek.json"' });
   return undefined;
 });
 route('POST', '/api/import/backup', async ({ body }) => {
   const r = restoreBackup(body.tables); // sütun adları şemaya göre doğrulanır, gövde üst sınırı 32 MB
+  pf.invalidate(); // yoksa eski özet önbellekten 10 sn daha gösterilir
   broadcast({ t: 'portfolio.changed' }); broadcast({ t: 'watchlist', symbols: store.watchlist() });
   return r;
 }, 32 * 1024 * 1024);
@@ -641,16 +694,27 @@ async function pushQuotes() {
   }
 }
 
-let lastKapTop = null;
+let lastKapTop = null, thesisCheckedAt = 0;
+let fundThesisAt = 0;
 async function pushKap() {
   if (!wss.clients.size) return;
+  // Fon bildirimleri son günler listesinde yok: fonlu kartlar yarım saatte bir kendi geçmişinden kontrol edilir; altın kartları da bu sırada
+  if (Date.now() - fundThesisAt > 31 * 60_000) {
+    fundThesisAt = Date.now();
+    for (const p of [thesis.checkKap(null, true), thesis.checkGold()]) p.then((f) => { if (f.hits.length) broadcast({ t: 'thesis.kap', hits: f.hits }); }).catch((e) => console.error('[tez]', e.message));
+  }
   const r = await kap.recent(3).catch(() => null);
   const top = r?.items?.[0]?.id;
   if (top && top !== lastKapTop) {
     const watch = new Set([...store.watchlist(), ...pf.computeLedger().holdings.map((h) => h.symbol)]);
     const fresh = lastKapTop ? r.items.filter((x) => x.id > lastKapTop && x.stocks.some((s) => watch.has(s))) : [];
     lastKapTop = top;
-    broadcast({ t: 'kap.updated', fresh });
+    // Tez Kartı: açılışta ya da uzun aradan sonra kartların kendi geçmişine, diğer turlarda yalnız son bildirimlere bakılır
+    const full = Date.now() - thesisCheckedAt > 2 * 86400_000;
+    const th = await thesis.checkKap(full ? null : r.items, false).catch((e) => { console.error('[tez]', e.message); return { ok: false, hits: [] }; });
+    if (th.ok) thesisCheckedAt = Date.now();
+    broadcast({ t: 'kap.updated', fresh, thesisIds: th.hits.flatMap((h) => h.ids) });
+    if (th.hits.length) broadcast({ t: 'thesis.kap', hits: th.hits });
   }
 }
 

@@ -3,6 +3,8 @@ import { state, on, emit, api, connect, wsCall, $, $$, h, esc, num, price, pct, 
 import './watchlist.js';
 import { openRoute, ktRoute } from './market-view.js';
 import './portfolio-view.js';
+import './macro-view.js';
+import { financeOn } from './finance-view.js';
 import './terminal-view.js';
 import './reports-view.js';
 import './chat.js';
@@ -66,7 +68,8 @@ function showView(v) {
   else if (v === 'chat') setAgentMode('chat');
   if (v === 'reports') { showRightTab('reports'); return; }
   v = VIEW_ALIAS[v] || v;
-  if (!['agent', 'market', 'portfolio'].includes(v)) v = 'agent';
+  if (v === 'finance' && !financeOn()) v = 'portfolio'; // Ayarlar'dan gizlendi
+  if (!['agent', 'market', 'portfolio', 'macro', 'finance'].includes(v)) v = 'agent';
   $$('.viewbar [data-view]').forEach((b) => b.classList.toggle('active', b.dataset.view === v));
   // Sekme durumu ekran okuyucuya: index.html'de statik durum doğru, sekme değişince güncellenmeli.
   $$('.viewbar [data-view]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.view === v)));
@@ -80,11 +83,12 @@ function showView(v) {
   writeHash();
 }
 on('view', showView);
+on('settings', () => { $('#tab-finance').style.display = financeOn() ? '' : 'none'; if (curView === 'finance' && !financeOn()) showView('portfolio'); });
 $$('.viewbar [data-view]').forEach((b) => b.addEventListener('click', () => showView(b.dataset.view)));
 
 // ── Hash yönlendirme (kalıcı bağlantı) ─────────────
 // #/sohbet · #/pazar/THYAO · #/pazar/THYAO/skor · #/pazar/THYAO/ozet/fiyat · #/portfoy/risk
-const VIEW_SLUG = { agent: 'sohbet', market: 'pazar', portfolio: 'portfoy' };
+const VIEW_SLUG = { agent: 'sohbet', market: 'pazar', portfolio: 'portfoy', macro: 'makro', finance: 'finans' };
 const PAGE_SLUG = { home: '', sum: '', fin: 'finans', score: 'skor', value: 'deger', comp: 'kars', screen: 'tara', sectors: 'sektorler', market: 'piyasa', calendar: 'takvim' }; // sum sayfası yalnız sembol + /ozet/<alt sekme> ile yazılır
 const SUM_SLUG = { px: 'fiyat', news: 'haber', docs: 'belge' };
 const PG_FROM = { finans: 'fin', skor: 'score', deger: 'value', kars: 'comp', tara: 'screen', sektorler: 'sectors', piyasa: 'market', takvim: 'calendar' };
@@ -128,7 +132,8 @@ function applyHash() {
   lastHash = h;
   const p = decodeURIComponent(h.replace(/^#\/?/, '')).split('/').filter(Boolean);
   if (!p.length) return;
-  if (p[0] === 'pazar' || p[0] === 'market') {
+  if (p[0] === 'makro' || (p[0] === 'pazar' && p[1] === 'makro')) showView('macro'); // eski bağlantı: #/pazar/makro
+  else if (p[0] === 'pazar' || p[0] === 'market') {
     // p[1] bir sayfa kısaltmasıysa sembol değildir (tara · sektorler · piyasa · ozet · skor …)
     const sym = p[1] && !PG_FROM[p[1]] && p[1] !== 'ozet' && /^[A-Z0-9.^=-]{1,15}$/i.test(p[1]) ? p[1].toUpperCase() : '';
     const rest = sym ? p.slice(2) : p.slice(1);
@@ -141,7 +146,8 @@ function applyHash() {
     showView('portfolio');
     const tb = p[1];
     if (tb && pfTabs.includes(tb) && tb !== pfTab()) $(`#view-portfolio .subtabs [data-t="${tb}"]`)?.click();
-  } else showView('agent');
+  } else if (p[0] === 'finans') showView('finance');
+  else showView('agent');
   // showView/openRoute yazmaları bu satırdan sonra mikrotask'ta çalışır; canonical hash önce ayarlanır
   const canon = curHash();
   if (location.hash !== canon) { lastHash = canon; history.replaceState(null, '', canon); }
@@ -251,7 +257,7 @@ const TICK_NAMES = { XU100: 'XU100', XU030: 'XU030', XBANK: 'XBANK', USDTRY: 'US
 function renderTicker() {
   $('#ticker').innerHTML = TICKER.map((s) => {
     const q = state.quotes[s];
-    const tip = q ? `${tx(q.name)} · ${q.source || ''}${q.delayed ? ` · ${t('yaklaşık 15 dk gecikmeli')}` : ''} · ${timeTR(q.time)}` : s;
+    const tip = q ? `${tx(q.name)} · ${tx(q.source || '')}${q.delayed ? ` · ${t('yaklaşık 15 dk gecikmeli')}` : ''} · ${timeTR(q.time)}` : s;
     return `<div class="tick" data-s="${s}" title="${esc(tip)}"><span class="n">${TICK_NAMES[s] || s}</span><span class="v">${q ? price(q.price) : '…'}</span><span class="c ${cls(q?.changePct)}">${q ? pct(q.changePct) : ''}</span></div>`;
   }).join('');
   fitTicker();
@@ -355,6 +361,8 @@ const PAL_COMMANDS = [
   { label: t('Sekme: Sohbet'), keys: 'sohbet', run: () => showView('agent') },
   { label: t('Sekme: Piyasa'), keys: 'pazar piyasa terminal', run: () => showView('market') },
   { label: t('Sekme: Portföy'), keys: 'portfoy', run: () => showView('portfolio') },
+  { label: t('Sekme: Makro'), keys: 'makro enflasyon faiz issizlik buyume', run: () => showView('macro') },
+  { label: t('Sekme: Finansal Durum'), keys: 'finans butce harcama borc', run: () => showView('finance') },
   { label: t('Yeni ajan oturumu'), keys: 'yeni oturum', run: () => { showView('agent'); emit('chat:new'); } },
   { label: t('Sağ panel aç/kapat'), keys: 'sag panel', run: () => toggleRight() },
 ];
@@ -462,9 +470,9 @@ export const native = (msg) => { try { window.webkit?.messageHandlers?.borsa?.po
 document.addEventListener('keydown', (e) => {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openPalette(); }
   if ((e.metaKey || e.ctrlKey) && e.key === ',') { e.preventDefault(); openSettings(); }
-  if ((e.metaKey || e.ctrlKey) && /^[1-3]$/.test(e.key) && !e.shiftKey) {
+  if ((e.metaKey || e.ctrlKey) && /^[1-5]$/.test(e.key) && !e.shiftKey) {
     e.preventDefault();
-    showView(['agent', 'market', 'portfolio'][Number(e.key) - 1]);
+    showView(['agent', 'market', 'portfolio', 'macro', 'finance'][Number(e.key) - 1]);
   }
   // ⌘\ sağ paneli aç/kapat (macOS menüsünde de tanımlı); ⇧⌘\ KAP ↔ Raporlar
   if ((e.metaKey || e.ctrlKey) && (e.key === '\\' || e.code === 'Backslash')) {

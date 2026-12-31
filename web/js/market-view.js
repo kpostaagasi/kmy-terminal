@@ -1,5 +1,7 @@
 // kmy terminal sekmesi: ana ekran, sembol sayfaları (özet · finans · skor · değer · karşılaştırma),
 // piyasa sayfaları (tarayıcı · sektör haritası · piyasa özeti) ve alttaki komut satırı
+import { spkTop, spkEnd, stampAt } from './notes.js';
+import { xrayHtml, compareHtml } from './fund-view.js';
 import { state, on, emit, api, $, $$, h, esc, md, num, price, pct, cls, compact, dateTR, css, toast, modal, selectSymbol, askAgent, localGet, localSet, timeTR, sqlDate, srcTag, debounce, confirmBox, openPdfViewer, today } from './core.js';
 import { baseOptions, makeChart, palette } from './charts.js';
 import { notify } from './chat.js';
@@ -16,7 +18,6 @@ const PAGES = ['home', ...SYM_PAGES, 'screen', 'sectors', 'market', 'calendar'];
 const FKEYS = [['sum', t('ÖZET')], ['fin', t('FİNANS')], ['score', t('SKOR')], ['value', t('DEĞER')], ['comp', t('KARŞ')]];
 const SHORT = [t('[kısa]ÖZET'), t('[kısa]FİN'), t('[kısa]SKOR'), t('[kısa]DEĞER'), t('[kısa]KARŞ')];
 const RANGES = [['1d', t('1G')], ['5d', t('1H')], ['1mo', t('1A')], ['3mo', t('3A')], ['6mo', t('6A')], ['ytd', t('YBB')], ['1y', t('1Y')], ['5y', t('5Y')], ['max', t('Tümü')]];
-const DISCLAIMER = t('Bilgi amaçlıdır; yatırım tavsiyesi değildir.');
 // ÖZET alt sekmeleri: veri renderSum'da bir kez çekilir, sekme değişimi yalnız göster/gizle yapar
 const SUM_TABS = [['px', t('FİYAT · RAKAMLAR')], ['news', t('HABER AKIŞI')], ['docs', t('AJAN · BELGE · TEMETTÜ')]];
 // Ölçüt referansı yalnız günlük barlı aralıklarda çizilir: 5Y haftalık, TÜMÜ aylık veri gelir
@@ -90,6 +91,7 @@ root.innerHTML = `
   <button class="kt-fk kt-tool" id="ktHome" title="${t('Ana ekran (Esc)')}" aria-label="${t('Ana ekran')}">⌂</button>
 </nav>
 <div class="kt-body" id="ktBody">
+  ${spkTop()}
   <section class="kt-page kt-home" data-page="home">
     <div class="kt-hero">
       <h1 class="kt-title"><span class="acc">KMY</span> TERMINAL</h1>
@@ -110,8 +112,8 @@ root.innerHTML = `
     <div class="kt-sec"><div class="kt-sec-h">${t('SON ARANANLAR')}</div><div class="kt-chips" id="ktRecent"></div></div>
     <div class="kt-sec"><div class="kt-sec-h">${t('POPÜLER HİSSELER')} <span>BIST 30</span></div><div class="kt-popular" id="ktPopular">${SKEL}</div></div>
     <div class="kt-foot">
-      <div>${t('Veriler: KAP, İş Yatırım (temel veriler ve mali tablolar), Borsa İstanbul (~15 dk gecikmeli fiyatlar), Yahoo Finance ve ekonomi haber kaynakları.')} ${DISCLAIMER}</div>
-      <div>${t('Klavye: 1–5 sayfa değiştirir · Esc ana ekran · / komut satırı')}</div>
+      <div>${t('Veriler: KAP, İş Yatırım (temel veriler ve mali tablolar), Borsa İstanbul (~15 dk gecikmeli fiyatlar), Yahoo Finance ve ekonomi haber kaynakları.')}</div>
+      <div>${t('Klavye: 1–6 sayfa değiştirir · Esc ana ekran · / komut satırı')}</div>
     </div>
   </section>
 
@@ -145,7 +147,7 @@ root.innerHTML = `
     <div class="kt-grid kt-g3">
       ${panel(t('İstatistikler'), '<div class="stats" id="stats"></div>')}
       ${panel(t('Teknik görünüm'), '<div id="tech"></div>')}
-      ${panel(`${t('Temel veriler')} <span class="dim" id="fundNote"></span>`, '<div id="fund"></div>')}
+      ${panel(`<span id="fundTitle">${t('Temel veriler')}</span> <span class="dim" id="fundNote"></span>`, '<div id="fund"></div>')}
     </div>
     </div>
     <div class="kt-stack kt-sg" data-sg="news" hidden>
@@ -181,10 +183,10 @@ root.innerHTML = `
 
   <section class="kt-page" data-page="comp" hidden>
     <div class="kt-pagehead"><b id="compSym"></b><span>${t('KARŞILAŞTIRMA')}</span><span class="dim" id="compNote"></span></div>
-    ${panel(t('Sektör emsalleri'), '<div class="table-wrap"><table class="t kt-table" id="compTable"></table></div>', {
+    <div id="compStamp"></div>
+    ${panel(`<span id="compTitle">${t('Sektör emsalleri')}</span>`, '<div class="table-wrap"><table class="t kt-table" id="compTable"></table></div>', {
       extra: `<form class="kt-inline" id="compForm" autocomplete="off"><input id="compAdd" placeholder="${t('SEMBOL EKLE: PGSUS, TAVHL')}" spellcheck="false"><button class="ghost">${t('EKLE')}</button><button type="button" class="ghost" id="compClear" hidden>${t('EKLENENLERİ TEMİZLE')}</button></form>` })}
     ${panel(`${t('Göreli performans')} ${sub(t('1 yıl · başlangıç = 100'))}`, '<div class="chart-box kt-comp-chart"><canvas id="compChart"></canvas></div><div class="kt-note" id="compChartNote"></div>')}
-    <div class="kt-disc">${DISCLAIMER}</div>
   </section>
 
   <section class="kt-page" data-page="screen" hidden>
@@ -233,13 +235,15 @@ root.innerHTML = `
     <div class="kt-panel"><div class="kt-pb">
       <div class="row" style="gap:10px;flex-wrap:wrap;margin-bottom:8px">
         <span class="seg" id="cpScope"><button data-c="watchlist">${t('Listem')}</button><button data-c="portfolio">${t('Portföyüm')}</button><button data-c="all">${t('Tümü')}</button></span>
-        <span class="seg" id="cpKinds"><button data-k="temettu">${t('Temettü')}</button><button data-k="sermaye">${t('Sermaye artırımı')}</button><button data-k="tcmb">TCMB</button><button data-k="tufe">TÜFE</button><button data-k="bilanco">${t('Bilanço')}</button></span>
+        <span class="seg" id="cpKinds"><button data-k="temettu">${t('Temettü')}</button><button data-k="sermaye">${t('Sermaye artırımı')}</button><button data-k="tcmb">TCMB</button><button data-k="tufe">${t('TÜFE')}</button><button data-k="bilanco">${t('Bilanço')}</button></span>
         <button class="ghost xs" id="cpIcs">${t('Dışa aktar')}</button>
       </div>
       <div class="kt-note" id="cpWarn" hidden></div>
       <div id="cpBody"></div>
     </div></div>
   </section>
+
+  ${spkEnd()}
 </div>
 <footer class="kt-cmd">
   <label class="kt-prompt" for="ktCmd">KMY&gt;</label>
@@ -552,7 +556,7 @@ function symbolContext() {
 
 function renderHead() {
   const s = curSym, q = state.quotes[s];
-  const src = q ? [q.source, q.delayed ? t('~15 dk gecikmeli') : t('anlık'), timeTR(q.time)].filter(Boolean).join(' · ') : '';
+  const src = q ? [tx(q.source), q.delayed ? t('~15 dk gecikmeli') : t('anlık'), timeTR(q.time)].filter(Boolean).join(' · ') : '';
   $('#symHead').innerHTML = `<div><div class="code">${esc(s)}</div><div class="name">${esc(tx(q?.longName || q?.name || names.get(s) || ''))} ${q?.exchange ? `· ${esc(q.exchange)}` : ''}</div></div>
     <div class="price">${q ? price(q.price) : '…'} <span class="dim cur">${esc(q?.currency || '')}</span>${srcTag(q)}</div>
     <div class="chg ${cls(q?.change)}">${q?.change != null ? `${q.change > 0 ? '+' : ''}${price(q.change)} (${pct(q.changePct)})` : ''}</div>
@@ -588,10 +592,14 @@ function renderSum() {
   $('#fund').innerHTML = SKEL;
   $('#divs').innerHTML = SKEL;
   $('#fundNote').textContent = '';
+  $('#fundTitle').textContent = t('Temel veriler');
   D.fund(s).then((f) => {
     if (!fresh()) return;
     if (!f) {
       $('#fund').innerHTML = dimMsg(t('Temel veriler yalnızca BIST hisseleri için var.'));
+      if (/^[A-Z0-9]{3}$/.test(s)) {
+        api(`/funds/${enc(s)}/xray`).then((x) => { if (!fresh() || !x) return; $('#fundTitle').textContent = t('Fon röntgeni'); $('#fundNote').textContent = `TEFAS · ${tx(x.category || '')}`; $('#fund').innerHTML = xrayHtml(x); }).catch(() => {});
+      }
       loadYahooDividends(s, fresh);
       return;
     }
@@ -1155,6 +1163,14 @@ function fmtUnit(v, unit) {
   return num(v, v >= 100 ? 0 : 1);
 }
 const medLabel = (m) => (m.src === 'bist' ? 'BIST 100' : t('sektör'));
+// Analiz sayfalarının tarih ve kaynak satırı: fiyatın saati, temel verilerin alındığı gün
+const stampLine = (s, fund) => {
+  const q = state.quotes[s];
+  return `<div class="stamp">${[
+    q?.time ? t('Fiyat: {d} · {src}', { d: stampAt(q.time), src: `${esc(tx(q.source || '').replace(/\s*\(.*\)$/, ''))}${q.delayed ? ` (${t('~15 dk gecikmeli')})` : ''}` }) : t('Fiyat: önceki kapanış, İş Yatırım'),
+    fund?.asOf && t('temel veriler: İş Yatırım, {d} tarihinde alındı', { d: dateTR(fund.asOf) }),
+  ].filter(Boolean).join(' · ')}</div>`;
+};
 const pageHead = (s, title, note = '') => `<div class="kt-pagehead"><b>${esc(s)}</b><span>${title}</span><span class="dim">${note}</span></div>`;
 
 // ── 3) SKOR ───────────────────────────────────────
@@ -1195,11 +1211,10 @@ function scoreHtml(s, sc, ctx, fin) {
     M.ttmPrev ? t('önceki S12A: {a} – {b}', { a: qLabel(M.ttmPrev[0]), b: qLabel(M.ttmPrev[1]) }) : '',
     t('bilanço: {a} ve {b}', { a: cumLabel(M.B0.period), b: M.B4 ? cumLabel(M.B4.period) : '—' }),
   ].filter(Boolean).join(' · ') : t('Mali tablolar alınamadı; yalnızca piyasa verileriyle hesaplandı.');
-  return `${pageHead(s, t('SKOR'), esc(note))}
+  return `${pageHead(s, t('SKOR'), esc(note))}${stampLine(s, fund)}
     <div class="kt-score-top">${overall}${bars}${pio}</div>
     <div class="kt-grid kt-g3">${tables}</div>
-    <div class="kt-note">${esc(per)} · ${t('Değerleme medyanları: sektörde en az 3 geçerli değer yoksa BIST 100. Veri yoksa metrik ortalamaya katılmaz.')} ${fin?.source ? `· ${esc(tx(fin.source))}` : ''}</div>
-    <div class="kt-disc">${DISCLAIMER}</div>`;
+    <div class="kt-note">${esc(per)} · ${t('Değerleme medyanları: sektörde en az 3 geçerli değer yoksa BIST 100. Veri yoksa metrik ortalamaya katılmaz.')} ${fin?.source ? `· ${esc(tx(fin.source))}` : ''}</div>`;
 }
 
 // ── 4) DEĞER ──────────────────────────────────────
@@ -1254,15 +1269,14 @@ function valueHtml(s, V, ctx, fin) {
   const mDetail = `<div class="table-wrap"><table class="t kt-mt"><thead><tr><th>${t('Yöntem')}</th><th>${t('Hesap')}</th><th class="r">${t('Adil değer')}</th><th class="r">${t('Fiyata göre')}</th></tr></thead><tbody>
     ${V.methods.map((m) => `<tr><td>${m.label}</td><td class="kt-wrap dim">${esc(formula[m.key](m))}${m.why && !(m.v > 0) ? ` <small class="down">· ${esc(m.why)}</small>` : ''}</td><td class="r num"><b>${isNum(m.v) && m.v > 0 ? price(m.v) : '—'}</b></td><td class="r num ${cls(up(m.v))}">${isNum(m.v) && m.v > 0 ? pct(up(m.v), 1) : '—'}</td></tr>`).join('')}</tbody></table></div>`;
   const note = [sectorName(fund.sector), t('{n} sektör şirketi', { n: secMed.n }), fund.period ? t('İş Yatırım · son dönem {p}', { p: fund.period }) : ''].filter(Boolean).join(' · ');
-  return `${pageHead(s, t('DEĞER'), esc(note))}
+  return `${pageHead(s, t('DEĞER'), esc(note))}${stampLine(s, fund)}
     <div class="kt-grid kt-g2 kt-val-top">
       ${panel(t('Çarpanlar'), mTable)}
       ${panel(t('Özet'), sumBox)}
     </div>
     ${panel(`${t('Adil değer aralığı')} ${sub(t('dikey çizgi: güncel fiyat'))}`, `<div class="kt-fv">${fvRows}${band}${axis}</div>`)}
     ${panel(t('Yöntem ayrıntısı'), mDetail)}
-    <div class="kt-note">${t('Mali tablo tutarları TL’dir; S12A son dört çeyreğin toplamıdır. FD/FAVÖK yönteminde azınlık payları ve iştirakler dikkate alınmaz. Graham sayısı enflasyonlu ortamda yüksek çıkabilir.')} ${fin?.source ? `· ${esc(tx(fin.source))}` : ''}</div>
-    <div class="kt-disc">${DISCLAIMER}</div>`;
+    <div class="kt-note">${t('Adil değerler tahmindir: şirketin emsalleriyle aynı çarpandan işlem göreceği varsayılır; gerçekleşmeyebilir.')} ${t('Mali tablo tutarları TL’dir; S12A son dört çeyreğin toplamıdır. FD/FAVÖK yönteminde azınlık payları ve iştirakler dikkate alınmaz. Graham sayısı enflasyonlu ortamda yüksek çıkabilir.')} ${fin?.source ? `· ${esc(tx(fin.source))}` : ''}</div>`;
 }
 
 // ── 5) KARŞ ───────────────────────────────────────
@@ -1281,19 +1295,30 @@ async function renderComp() {
   const tok = symToken;
   const fresh = () => tok === symToken;
   $('#compSym').textContent = s;
-  $('#compNote').textContent = '';
+  $('#compNote').textContent = ''; $('#compStamp').innerHTML = '';
   $('#compClear').hidden = !compExtra.length;
   $('#compTable').innerHTML = `<tbody><tr><td>${SKEL}</td></tr></tbody>`;
   try {
     const ctx = await peerContext(s);
     if (!fresh()) return;
-    if (!ctx.fund) { $('#compTable').innerHTML = `<tbody><tr><td class="dim">${t('Karşılaştırma yalnızca BIST hisseleri için yapılır.')}</td></tr></tbody>`; drawCompChart(s, [], fresh); return; }
+    const funds = !ctx.fund && /^[A-Z0-9]{3}$/.test(s) ? await api(`/funds/compare?codes=${enc([s, ...compExtra.filter((x) => x !== s && /^[A-Z0-9]{3}$/.test(x))].slice(0, 6).join(','))}`).catch(() => null) : null;
+    if (!fresh()) return;
+    $('#compTitle').textContent = funds?.funds.length ? t('Fon karşılaştırma') : t('Sektör emsalleri');
+    if (funds?.funds.length) {
+      compRows = [];
+      $('#compNote').textContent = 'TEFAS';
+      $('#compTable').innerHTML = compareHtml(funds);
+      drawCompChart(s, funds.funds.map((x) => x.code).filter((x) => x !== s).slice(0, 4), fresh);
+      return;
+    }
+    if (!ctx.fund) { $('#compTable').innerHTML = `<tbody><tr><td class="dim">${t('Karşılaştırma yalnızca BIST hisseleri ve TEFAS fonları için yapılır.')}</td></tr></tbody>`; drawCompChart(s, [], fresh); return; }
     const peers = [...ctx.secItems].sort((a, b) => (b.mcapMnTL ?? -1) - (a.mcapMnTL ?? -1)).slice(0, 12);
     if (!peers.some((x) => x.code === s)) peers.push({ ...toRow(ctx.fund), code: s });
     const extras = (await Promise.all(compExtra.filter((x) => x !== s && !peers.some((p) => p.code === x)).map((x) => D.fund(x).then((f) => (f ? { ...toRow(f), code: x, extra: true } : null)).catch(() => null)))).filter(Boolean);
     if (!fresh()) return;
     compRows = [...peers, ...extras];
     $('#compNote').textContent = [sectorName(ctx.fund.sector), t('{n} sektör şirketi', { n: ctx.secItems.length }), t('ilk 12 · piyasa değerine göre')].join(' · ');
+    $('#compStamp').innerHTML = `<div class="stamp">${ctx.fund.asOf ? t('Fiyat ve çarpanlar: İş Yatırım, {d} tarihinde alındı (önceki kapanış)', { d: dateTR(ctx.fund.asOf) }) : t('Fiyat ve çarpanlar: İş Yatırım (önceki kapanış)')}</div>`;
     drawCompTable();
     const others = [...extras, ...peers.filter((x) => x.code !== s)].map((x) => x.code);
     drawCompChart(s, [...new Set(others)].slice(0, 4), fresh);
@@ -1464,7 +1489,7 @@ root.addEventListener('click', (e) => {
 $('#calSeg').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; calScope = b.dataset.c; localSet('calScope', calScope); segActive(); loadCalendar(); };
 
 // ── TAKVİM sayfası: temettü + TCMB + bilanço, gün gün (GET /api/calendar) ───────────
-const CAL_KIND_LBL = { temettu: t('Temettü'), sermaye: t('Sermaye artırımı'), tcmb: 'TCMB', tufe: 'TÜFE', bilanco: t('Bilanço') };
+const CAL_KIND_LBL = { temettu: t('Temettü'), sermaye: t('Sermaye artırımı'), tcmb: 'TCMB', tufe: t('TÜFE'), bilanco: t('Bilanço') };
 const CAL_GROUPS = [['son_gunler', t('Son günler')], ['bugun', t('Bugün')], ['yarin', t('Yarın')], ['hafta', t('Bu hafta')], ['tarih', t('Daha sonra')]];
 const CAL_PERIOD = { 1: t('3 aylık'), 2: t('6 aylık'), 3: t('9 aylık'), 4: t('[dönem]yıllık') };
 const isoPlus = (d, n) => { const x = new Date(`${d}T00:00:00Z`); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
@@ -1615,6 +1640,7 @@ function exec(raw) {
   if (!parts.length) return;
   const [a, b] = parts;
   if (HELP_WORDS.has(a)) { showHelp(); return; }
+  if (!b && (a === 'MAKRO' || a === 'MACRO')) { emit('view', 'macro'); return; } // kendi sekmesinde
   const pa = ALIAS[a], pb = b ? ALIAS[b] : null;
   if (pa && !b) { showPage(pa); return; }
   if (pa && b && !pb && isTicker(b)) { openSymbol(b, SYM_PAGES.includes(pa) ? pa : 'sum'); return; }

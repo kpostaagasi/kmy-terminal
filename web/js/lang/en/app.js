@@ -107,7 +107,7 @@ export default {
   'Konsensüs': 'Consensus',
   'Başlık veya özette ara…': 'Search title or summary…',
   'Akışta ara': 'Search the feed',
-  'Sembol (boşsa fırsat listesi)': 'Symbol (blank shows the opportunity list)',
+  'Sembol (boşsa en çok konuşulanlar)': 'Symbol (blank shows the most discussed)',
   'muhtemel yeni kod': 'possible new code',
   'Yine de ekle': 'Add anyway',
   'Komutlar': 'Commands',

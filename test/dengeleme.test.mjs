@@ -56,6 +56,14 @@ assert('yarısını satınca vergi tahmini yarısı (500 TL)', row(p6, 'T').acti
 assert('net nakit = satış − vergi (49500)', near(p6.summary.netCash, 49500));
 const p6b = plan({ holdings: [H('T', 'stock', 100000, 100, 1000, { sellTax: 1000, sellTaxable: false })], totalValue: 100000, classTargets: { stock: 50 }, symbolTargets: {} });
 assert('vergiye tabi değilse vergi 0', row(p6b, 'T').taxEst === 0);
+// FIFO: lot bilgisi varsa kısmi satışta en eski lotlar satılmış sayılır (GİB §4, alış tarihine göre oran)
+// Fon: 50 adet 800 TL (1.3.2025, %15) + 50 adet 900 TL (1.8.2025, %17,5); fiyat 1000; yarısı satılır →
+// ilk lotun 50 adedi: 50 × 200 = 10.000 kazanç × %15 = 1.500 TL (orantılı yöntem farklı sonuç verirdi)
+const lotsF = [{ qty: 50, unitCost: 800, acquired: '2025-03-01' }, { qty: 50, unitCost: 900, acquired: '2025-08-01' }];
+const p6c = plan({ holdings: [H('F', 'fund', 100000, 1000, 100, { sellTax: 2375, sellTaxable: true, taxClass: 'other_fund', taxSubtype: 'reduced', taxLots: lotsF })], totalValue: 100000, classTargets: { fund: 50 }, symbolTargets: {} });
+assert('FIFO kısmi satış: en eski lot, %15 → 1.500 TL', row(p6c, 'F').action === 'sat' && row(p6c, 'F').qty === 50 && near(row(p6c, 'F').taxEst, 1500), String(row(p6c, 'F').taxEst));
+const p6d = plan({ holdings: [H('B', 'stock', 100000, 100, 1000, { sellTax: 0, sellTaxable: false, taxClass: 'bist_share', taxLots: [{ qty: 1000, unitCost: 50, acquired: '2025-01-01' }] })], totalValue: 100000, classTargets: { stock: 50 }, symbolTargets: {} });
+assert('BIST payı kısmi satış: stopaj 0', row(p6d, 'B').taxEst === 0);
 
 // ── Mod 2: ek nakit, yalnız alım ──────────────────────────────────────────
 // V=100000 A 70000 @10, B 30000 @10; hedef A %50 B %50; E = 20000 → V' = 120000; B kısıt = 60000 − 30000 = 30000 > E → ölçek: B 20000. A satılmaz.
